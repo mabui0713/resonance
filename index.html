@@ -1,0 +1,2939 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>共鳴型夕焼けダッシュボード</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        body {
+            transition: background 0.3s ease;
+        }
+        .color-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 12px;
+            border-radius: 8px;
+            outline: none;
+        }
+        .color-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: white;
+            cursor: pointer;
+            border: 2px solid #333;
+        }
+        .color-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: white;
+            cursor: pointer;
+            border: 2px solid #333;
+        }
+    </style>
+</head>
+<body id="mainBody" class="min-h-screen p-6">
+    <div class="max-w-7xl mx-auto">
+        <!-- ユーザー選択 -->
+        <div class="bg-white/20 backdrop-blur-lg rounded-2xl p-4 shadow-2xl border border-white/30 mb-6">
+            <div class="flex items-center gap-3 flex-wrap">
+                <label class="text-white font-semibold whitespace-nowrap">ユーザー:</label>
+                <select id="userSelect" onchange="switchUser()" class="flex-1 max-w-xs p-2 rounded-lg bg-white/50 backdrop-blur border-none focus:ring-2 focus:ring-white/50">
+                    <option value="">ユーザーを選択...</option>
+                </select>
+                <button onclick="showAddUserDialog()" class="bg-green-500 text-white px-3 py-2 rounded-lg font-semibold hover:bg-green-600 transition-all whitespace-nowrap">
+                    ＋ 追加
+                </button>
+                <button onclick="exportData()" class="bg-blue-500 text-white px-3 py-2 rounded-lg font-semibold hover:bg-blue-600 transition-all whitespace-nowrap">
+                    📥 出力
+                </button>
+                <button onclick="showImportDialog()" class="bg-purple-500 text-white px-3 py-2 rounded-lg font-semibold hover:bg-purple-600 transition-all whitespace-nowrap">
+                    📤 入力
+                </button>
+                <button onclick="showDataTable()" class="bg-yellow-500 text-white px-3 py-2 rounded-lg font-semibold hover:bg-yellow-600 transition-all whitespace-nowrap">
+                    📋 一覧
+                </button>
+                <button onclick="showResonanceSettings()" class="bg-indigo-500 text-white px-3 py-2 rounded-lg font-semibold hover:bg-indigo-600 transition-all whitespace-nowrap">
+                    ⚙️ 設定
+                </button>
+            </div>
+        </div>
+
+        <!-- ヘッダー -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-white mb-2 drop-shadow-lg">
+                共鳴型夕焼けダッシュボード
+            </h1>
+            <p class="text-white/90 text-lg drop-shadow">
+                効率と人間性を調和させる躍動的な仕組み
+            </p>
+        </div>
+
+        <!-- 夕焼け時間の通知 -->
+        <div id="sunsetNotice" class="bg-orange-100/30 backdrop-blur border border-orange-300/50 rounded-lg p-4 mb-6 text-center hidden">
+            <span class="text-orange-900 font-semibold">
+                ☀️ 夕焼け時間：新規タスク投入停止中。振り返りの時間です。
+            </span>
+        </div>
+
+        <!-- メインダッシュボード -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <!-- サンセットビュー -->
+            <div class="bg-white/20 backdrop-blur-lg rounded-2xl p-6 shadow-2xl border border-white/30">
+                <h2 class="text-2xl font-bold text-white mb-4">⚡ サンセットビュー</h2>
+                
+                <div class="space-y-6">
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-white font-semibold">効率性（青系）</span>
+                            <span class="text-white text-2xl font-bold" id="efficiencyValue">65</span>%
+                        </div>
+                        <input type="range" min="0" max="100" value="65" 
+                               class="color-slider" id="efficiencySlider"
+                               style="background: linear-gradient(to right, #3B82F6 0%, #60A5FA 65%, #E5E7EB 65%, #E5E7EB 100%);">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-white font-semibold">人間性（オレンジ系）</span>
+                            <span class="text-white text-2xl font-bold" id="humanityValue">72</span>%
+                        </div>
+                        <input type="range" min="0" max="100" value="72" 
+                               class="color-slider" id="humanitySlider"
+                               style="background: linear-gradient(to right, #FB923C 0%, #FDBA74 72%, #E5E7EB 72%, #E5E7EB 100%);">
+                    </div>
+
+                    <div class="bg-white/30 rounded-lg p-4 text-center">
+                        <p class="text-white/80 text-sm mb-1">共鳴度</p>
+                        <p class="text-white text-3xl font-bold" id="resonanceLevel">良好</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 共鳴トランスレーター -->
+            <div class="bg-white/20 backdrop-blur-lg rounded-2xl p-6 shadow-2xl border border-white/30">
+                <h2 class="text-2xl font-bold text-white mb-4">💬 共鳴トランスレーター</h2>
+                
+                <div class="space-y-3" id="resonanceButtons">
+                    <button onclick="selectResonance('安心')" class="w-full p-3 rounded-lg transition-all transform hover:scale-105" style="background-color: #90EE90;">
+                        <span class="font-semibold text-gray-800">安心 - 淡い緑</span>
+                    </button>
+                    <button onclick="selectResonance('焦り')" class="w-full p-3 rounded-lg transition-all transform hover:scale-105" style="background-color: #FF6B6B;">
+                        <span class="font-semibold text-gray-800">焦り - 赤</span>
+                    </button>
+                    <button onclick="selectResonance('充実')" class="w-full p-3 rounded-lg transition-all transform hover:scale-105" style="background-color: #FFD700;">
+                        <span class="font-semibold text-gray-800">充実 - 金色</span>
+                    </button>
+                    <button onclick="selectResonance('静謐')" class="w-full p-3 rounded-lg transition-all transform hover:scale-105" style="background-color: #87CEEB;">
+                        <span class="font-semibold text-gray-800">静謐 - 空色</span>
+                    </button>
+                    <button onclick="selectResonance('期待')" class="w-full p-3 rounded-lg transition-all transform hover:scale-105" style="background-color: #FFA07A;">
+                        <span class="font-semibold text-gray-800">期待 - 珊瑚色</span>
+                    </button>
+                </div>
+
+                <div id="currentResonanceDisplay" class="mt-4 bg-white/30 rounded-lg p-4 hidden">
+                    <p class="text-white text-center">
+                        現在の共鳴：<span class="font-bold text-xl" id="currentResonanceText"></span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- デイリー・サンセット・レトロ -->
+        <div class="bg-white/20 backdrop-blur-lg rounded-2xl p-6 shadow-2xl border border-white/30 mb-6">
+            <h2 class="text-2xl font-bold text-white mb-4">🌙 デイリー・サンセット・レトロ</h2>
+
+            <div id="retroStartButton">
+                <button onclick="startRetro()" class="w-full bg-gradient-to-r from-orange-400 to-pink-400 text-white py-4 rounded-lg font-semibold hover:from-orange-500 hover:to-pink-500 transition-all transform hover:scale-105">
+                    今日の振り返りを始める
+                </button>
+            </div>
+
+            <div id="retroForm" class="space-y-4 hidden">
+                <!-- 1. 今日、心に浮かんだ色は？ -->
+                <div>
+                    <label class="block text-white font-semibold mb-2">
+                        1. 今日、心に浮かんだ色は？
+                    </label>
+                    
+                    <div class="mb-3">
+                        <button onclick="toggleColorPicker()" class="w-full bg-white/50 backdrop-blur rounded-lg p-3 flex items-center justify-between hover:bg-white/60 transition-all">
+                            <span class="flex items-center gap-3">
+                                <div id="selectedColorPreview" class="w-8 h-8 rounded-full border-2 border-white shadow-lg" style="background-color: #FFA500;"></div>
+                                <span class="font-semibold text-gray-800" id="selectedColorName">#FFA500</span>
+                            </span>
+                            <span class="text-gray-600" id="colorPickerArrow">▼</span>
+                        </button>
+                        
+                        <div id="colorPickerPanel" class="mt-2 bg-white/70 backdrop-blur rounded-lg p-4 hidden">
+                            <!-- 色相グラデーションバー -->
+                            <div class="mb-4">
+                                <label class="block text-gray-700 text-sm font-semibold mb-3">色相</label>
+                                <div id="hueBar" class="w-full h-16 rounded-lg cursor-pointer relative mb-2" 
+                                     style="background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);">
+                                    <div id="huePointer" class="absolute top-0 bottom-0 w-1 bg-white border-2 border-gray-800 rounded" style="left: 8.33%;"></div>
+                                </div>
+                                <p class="text-xs text-gray-600 text-center">色相: <span id="hueValue">30</span>°</p>
+                            </div>
+
+                            <!-- 彩度・明度パレット -->
+                            <div class="mb-4">
+                                <div id="slPalette" class="w-full h-32 rounded-lg cursor-pointer relative mb-2">
+                                    <div id="slPointer" class="absolute w-4 h-4 border-2 border-white rounded-full shadow-lg" style="left: 100%; top: 0%;"></div>
+                                </div>
+                                <p class="text-xs text-gray-600 text-center">
+                                    彩度: <span id="satValue">100</span>% / 明度: <span id="lightValue">50</span>%
+                                </p>
+                            </div>
+
+                            <!-- プレビュー -->
+                            <div class="flex items-center gap-3 bg-white rounded-lg p-3 mb-3">
+                                <div id="colorPreview" class="w-16 h-16 rounded-lg border-2 border-gray-300 shadow-lg" style="background-color: #FFA500;"></div>
+                                <div>
+                                    <p class="text-sm font-semibold text-gray-700 mb-1">選択された色</p>
+                                    <p class="text-xs text-gray-600 font-mono" id="hexValue">#FFA500</p>
+                                    <p class="text-xs text-gray-600" id="hslValue">HSL(30, 100%, 50%)</p>
+                                </div>
+                            </div>
+
+                            <!-- クイックカラー -->
+                            <div class="border-t border-gray-300 pt-3">
+                                <label class="block text-gray-700 text-sm font-semibold mb-2">クイックカラー</label>
+                                <div class="grid grid-cols-6 gap-2" id="quickColors"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <input type="text" id="colorInput" placeholder="例：淡いオレンジ、深い青、柔らかな緑..." 
+                           class="w-full p-3 rounded-lg bg-white/50 backdrop-blur border-none focus:ring-2 focus:ring-white/50">
+                </div>
+
+                <!-- 2. 今日の仕事を夕焼けに例えると？ -->
+                <div>
+                    <label class="block text-white font-semibold mb-2">
+                        2. 今日の仕事を夕焼けに例えると？
+                    </label>
+                    
+                    <div class="mb-3">
+                        <button onclick="toggleGradientPicker()" class="w-full bg-white/50 backdrop-blur rounded-lg p-3 flex items-center justify-between hover:bg-white/60 transition-all">
+                            <div class="flex items-center gap-3 flex-1">
+                                <div id="gradientPreview" class="w-full h-8 rounded border-2 border-white shadow-lg" 
+                                     style="background: linear-gradient(135deg, #FF6B35, #FFA07A);"></div>
+                            </div>
+                            <span class="text-gray-600 ml-2" id="gradientPickerArrow">▼</span>
+                        </button>
+                        
+                        <div id="gradientPickerPanel" class="mt-2 bg-white/70 backdrop-blur rounded-lg p-4 hidden">
+                            <label class="block text-gray-700 text-sm font-semibold mb-2">グラデーションプリセット</label>
+                            <div class="grid grid-cols-2 gap-2" id="gradientPresets"></div>
+                            
+                            <div class="border-t border-gray-300 pt-3 mt-3">
+                                <label class="block text-gray-700 text-sm font-semibold mb-2">角度調整: <span id="angleValue">135</span>°</label>
+                                <input type="range" min="0" max="360" value="135" id="angleSlider" class="w-full">
+                            </div>
+                        </div>
+                    </div>
+
+                    <textarea id="sunsetInput" placeholder="例：雲の切れ間から優しく差し込む光のような一日でした..." 
+                              class="w-full p-3 rounded-lg bg-white/50 backdrop-blur border-none focus:ring-2 focus:ring-white/50 h-24 resize-none"></textarea>
+                </div>
+
+                <!-- 3. 明日に引き継ぎたい光は？ -->
+                <div>
+                    <label class="block text-white font-semibold mb-2">
+                        3. 明日に引き継ぎたい光は？
+                    </label>
+                    
+                    <div class="mb-3">
+                        <div class="bg-white/50 backdrop-blur rounded-lg p-3">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-gray-700 font-semibold text-sm">調合した光の色</span>
+                                <button onclick="toggleMixPicker()" class="text-blue-600 text-sm font-semibold" id="mixPickerButton">
+                                    色を調合
+                                </button>
+                            </div>
+                            
+                            <div id="mixedColorsPreview" class="mb-3 hidden">
+                                <div id="mixedColorResult" class="w-full h-12 rounded-lg border-2 border-white shadow-lg mb-2"></div>
+                                <div id="mixedColorsList" class="flex gap-2 flex-wrap"></div>
+                            </div>
+                            
+                            <div id="mixPickerPanel" class="bg-white/70 rounded-lg p-3 hidden">
+                                <p class="text-xs text-gray-600 mb-2">色を選択して調合（最大5色まで）</p>
+                                <div class="grid grid-cols-6 gap-2" id="mixColors"></div>
+                                
+                                <div class="mt-3 border-t border-gray-300 pt-3">
+                                    <button onclick="clearMixedColors()" class="w-full bg-red-500 text-white text-xs py-2 rounded hover:bg-red-600 transition-all">
+                                        すべてクリア
+                                    </button>
+                                </div>
+                                
+                                <div class="mt-3 bg-blue-50 rounded p-2">
+                                    <p class="text-xs text-blue-800">
+                                        💡 複数の色を選ぶと、それらが調合された新しい色が生まれます
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <input type="text" id="lightInput" placeholder="例：チームとの対話で感じた温かさ..." 
+                           class="w-full p-3 rounded-lg bg-white/50 backdrop-blur border-none focus:ring-2 focus:ring-white/50">
+                </div>
+
+                <!-- 4. 音声メモ（オプション） -->
+                <div>
+                    <label class="block text-white font-semibold mb-2">
+                        4. 今日の気持ちを声で記録（オプション）🎤
+                    </label>
+                    
+                    <div class="bg-white/50 backdrop-blur rounded-lg p-4">
+                        <div class="flex flex-col gap-3">
+                            <!-- 録音方法の選択 -->
+                            <div id="audioInputOptions" class="flex flex-col gap-3">
+                                <!-- マイク録音（利用可能な場合のみ表示） -->
+                                <div id="micRecordingOption" class="hidden">
+                                    <div class="flex items-center gap-3">
+                                        <button id="recordButton" onclick="startRecording()" class="flex-1 bg-red-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-red-600 transition-all flex items-center justify-center gap-2">
+                                            <span class="text-xl">🎤</span>
+                                            <span>録音開始</span>
+                                        </button>
+                                        <button id="stopButton" onclick="stopRecording()" disabled class="flex-1 bg-gray-400 text-white py-2 px-4 rounded-lg font-semibold cursor-not-allowed flex items-center justify-center gap-2">
+                                            <span class="text-xl">⏹️</span>
+                                            <span>停止</span>
+                                        </button>
+                                    </div>
+                                    
+                                    <!-- 録音時間表示 -->
+                                    <div id="recordingTimer" class="hidden text-center mt-3">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <span class="text-red-600 animate-pulse text-2xl">●</span>
+                                            <span class="text-gray-700 font-mono text-lg" id="timerDisplay">00:00</span>
+                                            <span class="text-gray-600 text-sm">/ 01:00</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- ファイルアップロード -->
+                                <div id="fileUploadOption">
+                                    <div class="flex items-center gap-3">
+                                        <input type="file" id="audioFileInput" accept="audio/*" onchange="handleAudioUpload(event)" class="hidden">
+                                        <button onclick="document.getElementById('audioFileInput').click()" class="flex-1 bg-purple-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-purple-600 transition-all flex items-center justify-center gap-2">
+                                            <span class="text-xl">📁</span>
+                                            <span>音声ファイルを選択</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- 録音/アップロード済み音声の再生 -->
+                            <div id="audioPlayback" class="hidden">
+                                <div class="bg-green-50 rounded-lg p-3 border-2 border-green-300">
+                                    <div class="flex items-center gap-3">
+                                        <button id="playButton" onclick="playRecording()" class="bg-green-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-green-600 transition-all flex items-center gap-2">
+                                            <span class="text-xl">▶️</span>
+                                            <span>再生</span>
+                                        </button>
+                                        <div class="flex-1 text-sm text-gray-700">
+                                            <span class="font-semibold" id="audioFileName">音声</span>
+                                            <span id="recordedDuration" class="ml-2"></span>
+                                        </div>
+                                        <button onclick="deleteRecording()" class="bg-red-500 text-white py-2 px-3 rounded-lg hover:bg-red-600 transition-all">
+                                            🗑️
+                                        </button>
+                                    </div>
+                                    <audio id="audioPlayer" class="hidden"></audio>
+                                </div>
+                            </div>
+                            
+                            <!-- 環境に応じたヒント -->
+                            <div class="bg-blue-50 rounded p-2">
+                                <p id="audioHintText" class="text-xs text-blue-800">
+                                    💡 音声ファイル（mp3, m4a, wav など）をアップロードできます
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <button onclick="saveRetro()" class="flex-1 bg-gradient-to-r from-green-400 to-blue-400 text-white py-3 rounded-lg font-semibold hover:from-green-500 hover:to-blue-500 transition-all">
+                        保存する
+                    </button>
+                    <button onclick="cancelRetro()" class="flex-1 bg-white/30 text-white py-3 rounded-lg font-semibold hover:bg-white/40 transition-all">
+                        キャンセル
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 振り返り履歴 -->
+        <div id="reflectionHistory" class="bg-white/20 backdrop-blur-lg rounded-2xl p-6 shadow-2xl border border-white/30 hidden">
+            <h2 class="text-2xl font-bold text-white mb-4">📊 共鳴の記録</h2>
+            <div id="reflectionsList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- フッター -->
+        <div class="text-center mt-8 text-white/80">
+            <p class="text-sm">
+                「今日、心に浮かんだ色は何ですか？」―その一言から、共鳴は始まります。
+            </p>
+        </div>
+    </div>
+
+    <!-- 新規ユーザーダイアログ -->
+    <div id="addUserDialog" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-md w-full mx-4">
+            <h3 class="text-2xl font-bold mb-4">新規ユーザー追加</h3>
+            <input type="text" id="newUserName" placeholder="ユーザー名を入力..." 
+                   class="w-full p-3 rounded-lg border border-gray-300 mb-4 focus:ring-2 focus:ring-blue-500">
+            <div class="flex gap-3">
+                <button onclick="addUser()" class="flex-1 bg-green-500 text-white py-2 rounded-lg font-semibold hover:bg-green-600">
+                    追加
+                </button>
+                <button onclick="hideAddUserDialog()" class="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg font-semibold hover:bg-gray-400">
+                    キャンセル
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- データインポートダイアログ -->
+    <div id="importDialog" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-md w-full mx-4">
+            <h3 class="text-2xl font-bold mb-4">データインポート</h3>
+            <p class="text-sm text-gray-600 mb-4">エクスポートしたJSONファイルを選択してください</p>
+            <input type="file" id="importFile" accept=".json" 
+                   class="w-full p-3 rounded-lg border border-gray-300 mb-4">
+            <div class="flex gap-3">
+                <button onclick="importData()" class="flex-1 bg-purple-500 text-white py-2 rounded-lg font-semibold hover:bg-purple-600">
+                    インポート
+                </button>
+                <button onclick="hideImportDialog()" class="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg font-semibold hover:bg-gray-400">
+                    キャンセル
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- データ一覧テーブルダイアログ -->
+    <div id="dataTableDialog" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-7xl w-full max-h-[90vh] overflow-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-2xl font-bold">カラーデータ一覧表</h3>
+                <div class="flex gap-2">
+                    <button onclick="exportTableToCSV()" class="bg-green-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-600">
+                        📥 CSV出力
+                    </button>
+                    <button onclick="exportToGoogleSheets()" class="bg-blue-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-600">
+                        📊 Googleスプレッドシート出力
+                    </button>
+                    <button onclick="hideDataTable()" class="bg-gray-300 text-gray-700 px-4 py-2 rounded-lg font-semibold hover:bg-gray-400">
+                        閉じる
+                    </button>
+                </div>
+            </div>
+
+            <!-- フィルター -->
+            <div class="mb-4 flex gap-4">
+                <div>
+                    <label class="block text-sm font-semibold mb-1">ユーザーフィルター</label>
+                    <select id="tableUserFilter" onchange="updateDataTable()" class="p-2 rounded-lg border border-gray-300">
+                        <option value="">全ユーザー</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">期間フィルター（開始）</label>
+                    <input type="date" id="tableDateFrom" onchange="updateDataTable()" class="p-2 rounded-lg border border-gray-300">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">期間フィルター（終了）</label>
+                    <input type="date" id="tableDateTo" onchange="updateDataTable()" class="p-2 rounded-lg border border-gray-300">
+                </div>
+            </div>
+
+            <!-- テーブル -->
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse border border-gray-300 text-sm">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="border border-gray-300 p-2">ユーザー</th>
+                            <th class="border border-gray-300 p-2">日付</th>
+                            <th class="border border-gray-300 p-2">心の色</th>
+                            <th class="border border-gray-300 p-2">カラーコード</th>
+                            <th class="border border-gray-300 p-2">仕事の夕焼け</th>
+                            <th class="border border-gray-300 p-2">グラデーション</th>
+                            <th class="border border-gray-300 p-2">引き継ぐ光</th>
+                            <th class="border border-gray-300 p-2">調合色</th>
+                            <th class="border border-gray-300 p-2">効率性</th>
+                            <th class="border border-gray-300 p-2">人間性</th>
+                            <th class="border border-gray-300 p-2">共鳴度</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataTableBody">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-4 text-sm text-gray-600">
+                表示件数: <span id="tableRowCount">0</span>件
+            </div>
+        </div>
+    </div>
+
+    <!-- 共鳴設定ダイアログ -->
+    <div id="resonanceSettingsDialog" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-4xl w-full max-h-[90vh] overflow-auto">
+            <h3 class="text-2xl font-bold mb-4">⚙️ 共鳴設定 - あなたの感情と色をカスタマイズ</h3>
+            
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                <h4 class="font-semibold mb-2">💡 カスタマイズのすすめ</h4>
+                <p class="text-sm text-gray-700">
+                    色と感情の結びつきは、文化・個人・経験によって異なります。組織標準設定を使うか、あなた自身の感覚に基づいた個人設定を作成できます。
+                </p>
+            </div>
+
+            <!-- 設定モード選択 -->
+            <div class="mb-6 bg-gradient-to-r from-purple-50 to-blue-50 border border-purple-200 rounded-lg p-4">
+                <h4 class="font-semibold mb-3">🎯 設定モードを選択</h4>
+                <div class="space-y-3">
+                    <label class="flex items-start gap-3 cursor-pointer">
+                        <input type="radio" name="settingsMode" value="org" 
+                               onchange="switchSettingsMode('org')" 
+                               class="mt-1" checked>
+                        <div>
+                            <div class="font-semibold">🏢 組織標準設定を使用</div>
+                            <div class="text-sm text-gray-600">チーム全体で共有する標準設定を使用します</div>
+                        </div>
+                    </label>
+                    <label class="flex items-start gap-3 cursor-pointer">
+                        <input type="radio" name="settingsMode" value="personal" 
+                               onchange="switchSettingsMode('personal')"
+                               class="mt-1">
+                        <div>
+                            <div class="font-semibold">👤 個人カスタマイズ設定</div>
+                            <div class="text-sm text-gray-600">あなた専用の設定を作成します（組織設定をコピーして編集開始）</div>
+                        </div>
+                    </label>
+                </div>
+                <div id="personalModeWarning" class="hidden mt-3 bg-yellow-50 border border-yellow-200 rounded p-3 text-sm text-gray-700">
+                    ⚠️ 個人設定モードでは、組織標準設定の変更があっても自動反映されません。
+                </div>
+            </div>
+
+            <!-- 組織設定管理 -->
+            <div id="orgSettingsSection" class="mb-6 bg-green-50 border border-green-200 rounded-lg p-4">
+                <h4 class="font-semibold mb-2">🏢 組織標準設定の管理</h4>
+                <p class="text-sm text-gray-600 mb-3">
+                    組織全体で共有する標準の共鳴設定です。管理者が設定し、すべてのメンバーの初期設定となります。
+                </p>
+                <div class="flex gap-2">
+                    <button onclick="exportOrgSettings()" class="bg-blue-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-600">
+                        📥 組織設定をエクスポート
+                    </button>
+                    <button onclick="importOrgSettings()" class="bg-purple-500 text-white px-4 py-2 rounded-lg text-sm hover:bg-purple-600">
+                        📤 組織設定をインポート
+                    </button>
+                </div>
+            </div>
+
+            <!-- プリセット選択 -->
+            <div class="mb-6">
+                <h4 class="font-semibold mb-3">📚 文化圏プリセット</h4>
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <button onclick="applyPreset('default')" class="p-3 bg-gray-100 rounded-lg hover:bg-gray-200 transition-all text-left">
+                        <div class="font-semibold">🌏 デフォルト</div>
+                        <div class="text-xs text-gray-600">一般的な色彩心理学</div>
+                    </button>
+                    <button onclick="applyPreset('japan')" class="p-3 bg-gray-100 rounded-lg hover:bg-gray-200 transition-all text-left">
+                        <div class="font-semibold">🇯🇵 日本伝統色</div>
+                        <div class="text-xs text-gray-600">和の色彩</div>
+                    </button>
+                    <button onclick="applyPreset('china')" class="p-3 bg-gray-100 rounded-lg hover:bg-gray-200 transition-all text-left">
+                        <div class="font-semibold">🇨🇳 中国伝統色</div>
+                        <div class="text-xs text-gray-600">東洋の色彩</div>
+                    </button>
+                    <button onclick="applyPreset('western')" class="p-3 bg-gray-100 rounded-lg hover:bg-gray-200 transition-all text-left">
+                        <div class="font-semibold">🇺🇸 西洋色彩</div>
+                        <div class="text-xs text-gray-600">欧米の感覚</div>
+                    </button>
+                    <button onclick="applyPreset('nature')" class="p-3 bg-gray-100 rounded-lg hover:bg-gray-200 transition-all text-left">
+                        <div class="font-semibold">🌿 自然色</div>
+                        <div class="text-xs text-gray-600">自然からの色</div>
+                    </button>
+                    <button onclick="applyPreset('minimal')" class="p-3 bg-gray-100 rounded-lg hover:bg-gray-200 transition-all text-left">
+                        <div class="font-semibold">⚫ ミニマル</div>
+                        <div class="text-xs text-gray-600">モノトーン</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- カスタム感情設定 -->
+            <div class="mb-6">
+                <div class="flex justify-between items-center mb-3">
+                    <h4 class="font-semibold">✏️ 感情と色のカスタマイズ</h4>
+                    <button onclick="addCustomEmotion()" class="bg-green-500 text-white px-3 py-1 rounded-lg text-sm hover:bg-green-600">
+                        ＋ 感情を追加
+                    </button>
+                </div>
+                <div id="emotionsList" class="space-y-3">
+                    <!-- 動的に生成されます -->
+                </div>
+            </div>
+
+            <!-- 色以外の表現 -->
+            <div class="mb-6">
+                <h4 class="font-semibold mb-3">🎨 追加表現（オプション）</h4>
+                <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-sm">
+                    <p class="text-gray-700">今後のアップデートで、テクスチャ・音・温度・形などの表現も追加予定です。</p>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="saveResonanceSettings()" class="flex-1 bg-blue-500 text-white py-3 rounded-lg font-semibold hover:bg-blue-600">
+                    💾 保存
+                </button>
+                <button onclick="resetResonanceSettings()" class="bg-red-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-red-600">
+                    🔄 リセット
+                </button>
+                <button onclick="hideResonanceSettings()" class="bg-gray-300 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-400">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Googleスプレッドシート出力ダイアログ -->
+    <div id="googleSheetsDialog" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-auto">
+            <h3 class="text-2xl font-bold mb-4">Googleスプレッドシートへの出力</h3>
+            
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                <h4 class="font-semibold mb-2">📋 手順：</h4>
+                <ol class="list-decimal list-inside space-y-2 text-sm">
+                    <li>下の「データをコピー」ボタンをクリック</li>
+                    <li>Googleスプレッドシートを開く（新規または既存）</li>
+                    <li>セルA1を選択</li>
+                    <li>Ctrl+V（Mac: Cmd+V）で貼り付け</li>
+                    <li>下の「カラー設定スクリプト」をコピー</li>
+                    <li>スプレッドシートで「拡張機能」→「Apps Script」を開く</li>
+                    <li>スクリプトを貼り付けて保存</li>
+                    <li>「applyColors」関数を実行</li>
+                </ol>
+            </div>
+
+            <div class="mb-4">
+                <div class="flex justify-between items-center mb-2">
+                    <h4 class="font-semibold">📊 データ（TSV形式）</h4>
+                    <button onclick="copyDataToClipboard()" class="bg-green-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-600">
+                        📋 データをコピー
+                    </button>
+                </div>
+                <textarea id="sheetsData" readonly class="w-full h-40 p-3 border border-gray-300 rounded-lg font-mono text-xs"></textarea>
+                <p id="copyDataStatus" class="text-sm text-green-600 mt-2 hidden">✅ コピーしました！</p>
+            </div>
+
+            <div class="mb-4">
+                <div class="flex justify-between items-center mb-2">
+                    <h4 class="font-semibold">🔧 カラー設定スクリプト（Apps Script）</h4>
+                    <button onclick="copyScriptToClipboard()" class="bg-purple-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-purple-600">
+                        📋 スクリプトをコピー
+                    </button>
+                </div>
+                <textarea id="sheetsScript" readonly class="w-full h-60 p-3 border border-gray-300 rounded-lg font-mono text-xs"></textarea>
+                <p id="copyScriptStatus" class="text-sm text-green-600 mt-2 hidden">✅ コピーしました！</p>
+            </div>
+
+            <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
+                <h4 class="font-semibold mb-2">⚠️ 注意事項：</h4>
+                <ul class="list-disc list-inside space-y-1 text-sm">
+                    <li>Apps Scriptの実行時に権限の承認が必要な場合があります</li>
+                    <li>初回実行時は「安全ではないアプリ」の警告が出る場合があります（「詳細」→「許可」で進めます）</li>
+                    <li>データ量が多い場合、処理に時間がかかることがあります</li>
+                </ul>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="hideGoogleSheetsDialog()" class="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg font-semibold hover:bg-gray-400">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- カスタムモーダルダイアログ -->
+    <div id="customModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" style="display: none;">
+        <div class="bg-white rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl">
+            <h3 id="modalTitle" class="text-xl font-bold mb-4"></h3>
+            <div id="modalContent" class="mb-6"></div>
+            <div id="modalButtons" class="flex gap-3"></div>
+        </div>
+    </div>
+
+    <!-- ローディング表示 -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50" style="display: none;">
+        <div class="bg-white rounded-2xl p-8 shadow-2xl flex flex-col items-center">
+            <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-500 mb-4"></div>
+            <p id="loadingMessage" class="text-gray-700 font-semibold">読み込み中...</p>
+        </div>
+    </div>
+
+    <script>
+        // ==================== カスタムダイアログ関数 ====================
+        // Googleサイトのsandbox環境でも動作するダイアログ
+        
+        function customAlert(message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('customModal');
+                const title = document.getElementById('modalTitle');
+                const content = document.getElementById('modalContent');
+                const buttons = document.getElementById('modalButtons');
+                
+                title.textContent = '通知';
+                content.innerHTML = `<p class="text-gray-700">${message}</p>`;
+                buttons.innerHTML = `
+                    <button onclick="closeCustomModal(); window.modalResolve(true);" 
+                            class="flex-1 bg-blue-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-blue-600">
+                        OK
+                    </button>
+                `;
+                
+                modal.style.display = 'flex';
+                window.modalResolve = resolve;
+            });
+        }
+        
+        function customConfirm(message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('customModal');
+                const title = document.getElementById('modalTitle');
+                const content = document.getElementById('modalContent');
+                const buttons = document.getElementById('modalButtons');
+                
+                title.textContent = '確認';
+                content.innerHTML = `<p class="text-gray-700">${message}</p>`;
+                buttons.innerHTML = `
+                    <button onclick="closeCustomModal(); window.modalResolve(false);" 
+                            class="flex-1 bg-gray-300 text-gray-700 py-2 px-4 rounded-lg font-semibold hover:bg-gray-400">
+                        キャンセル
+                    </button>
+                    <button onclick="closeCustomModal(); window.modalResolve(true);" 
+                            class="flex-1 bg-blue-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-blue-600">
+                        OK
+                    </button>
+                `;
+                
+                modal.style.display = 'flex';
+                window.modalResolve = resolve;
+            });
+        }
+        
+        function customPrompt(message, defaultValue = '') {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('customModal');
+                const title = document.getElementById('modalTitle');
+                const content = document.getElementById('modalContent');
+                const buttons = document.getElementById('modalButtons');
+                
+                title.textContent = '入力';
+                content.innerHTML = `
+                    <p class="text-gray-700 mb-3">${message}</p>
+                    <input type="text" id="promptInput" value="${defaultValue}" 
+                           class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                `;
+                buttons.innerHTML = `
+                    <button onclick="closeCustomModal(); window.modalResolve(null);" 
+                            class="flex-1 bg-gray-300 text-gray-700 py-2 px-4 rounded-lg font-semibold hover:bg-gray-400">
+                        キャンセル
+                    </button>
+                    <button onclick="closeCustomModal(); window.modalResolve(document.getElementById('promptInput').value);" 
+                            class="flex-1 bg-blue-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-blue-600">
+                        OK
+                    </button>
+                `;
+                
+                modal.style.display = 'flex';
+                setTimeout(() => document.getElementById('promptInput').focus(), 100);
+                
+                // Enterキーでも送信
+                document.getElementById('promptInput').onkeypress = (e) => {
+                    if (e.key === 'Enter') {
+                        closeCustomModal();
+                        resolve(e.target.value);
+                    }
+                };
+                
+                window.modalResolve = resolve;
+            });
+        }
+        
+        function closeCustomModal() {
+            document.getElementById('customModal').style.display = 'none';
+        }
+        
+        // ==================== ローディング表示 ====================
+        function showLoading(message = '読み込み中...') {
+            const overlay = document.getElementById('loadingOverlay');
+            const messageEl = document.getElementById('loadingMessage');
+            messageEl.textContent = message;
+            overlay.style.display = 'flex';
+        }
+        
+        function hideLoading() {
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+        
+        // グローバル変数
+        let currentUser = '';
+        let efficiency = 65;
+        let humanity = 72;
+        let currentResonance = '';
+        let dailyReflections = [];
+        let selectedColor = '#FFA500';
+        let hue = 30;
+        let saturation = 100;
+        let lightness = 50;
+        let gradientColors = ['#FF6B35', '#FFA07A'];
+        let gradientAngle = 135;
+        let mixedColors = [];
+        
+        // 音声録音/ファイル関連
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let recordingTimer = null;
+        let recordingSeconds = 0;
+        let recordedAudioBlob = null;
+        let recordedAudioURL = null;
+        let isMicrophoneAvailable = false;
+        const MAX_RECORDING_SECONDS = 60; // 最大録音時間（秒）
+        
+        // キャッシュ変数（パフォーマンス最適化）
+        let orgResonanceSettingsCache = null;
+
+        // LocalStorageキー
+        const USERS_KEY = 'resonance_users';
+        const USER_DATA_PREFIX = 'resonance_user_';
+        const RESONANCE_SETTINGS_KEY = 'resonance_settings';
+        const ORG_RESONANCE_SETTINGS_KEY = 'resonance_org_settings';
+        const USER_RESONANCE_PREFIX = 'resonance_user_settings_';
+
+        // ==================== Firebase設定 ====================
+        // 🔧 ここにあなたのFirebase設定を入れてください
+        // Firebase Console (https://console.firebase.google.com/) で取得できます
+        const firebaseConfig = {
+            apiKey: "AIzaSyBKD8_WJ914F9YKWghtfNmF-ZIDkLRDnEY",
+            authDomain: "resonance-dashboard-62e9e.firebaseapp.com",
+            projectId: "resonance-dashboard-62e9e",
+            storageBucket: "resonance-dashboard-62e9e.firebasestorage.app",
+            messagingSenderId: "802952079287",
+            appId: "1:802952079287:web:41b42e14a8ad8952beaa32",
+            measurementId: "G-SNRPGYLZKP"
+        };
+        
+        
+        // const firebaseConfig = {
+        //     apiKey: "YOUR_API_KEY_HERE",
+        //     authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+        //     projectId: "YOUR_PROJECT_ID",
+        //     storageBucket: "YOUR_PROJECT_ID.appspot.com",
+        //     messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+        //     appId: "YOUR_APP_ID"
+        // };
+
+        // Firebaseの初期化
+        let db = null;
+        let isFirebaseEnabled = false;
+
+        try {
+            // Firebase設定が実際に入力されているかチェック
+            if (firebaseConfig.apiKey !== "YOUR_API_KEY_HERE") {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore();
+                isFirebaseEnabled = true;
+                console.log('✅ Firebase接続成功！クラウドデータベースを使用します');
+            } else {
+                console.log('⚠️ Firebase未設定。ローカルストレージを使用します');
+                console.log('💡 Firebase設定方法はREADME.mdをご覧ください');
+            }
+        } catch (error) {
+            console.error('❌ Firebase初期化エラー:', error);
+            console.log('⚠️ ローカルストレージを使用します');
+        }
+
+        // ==================== データベースラッパー ====================
+        // FirestoreとlocalStorageを切り替えるための統合API
+
+        const DB = {
+            // ユーザー一覧を取得
+            async getUsers() {
+                if (isFirebaseEnabled) {
+                    const snapshot = await db.collection('users').get();
+                    return snapshot.docs.map(doc => doc.id);
+                } else {
+                    return JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
+                }
+            },
+
+            // ユーザーを追加
+            async addUser(userName, initialData) {
+                if (isFirebaseEnabled) {
+                    await db.collection('users').doc(userName).set({
+                        name: userName,
+                        settings: initialData.settings || { efficiency: 65, humanity: 72 },
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } else {
+                    const users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
+                    users.push(userName);
+                    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+                    localStorage.setItem(USER_DATA_PREFIX + userName, JSON.stringify(initialData));
+                }
+            },
+
+            // ユーザーデータを取得
+            async getUserData(userName) {
+                if (isFirebaseEnabled) {
+                    const userDoc = await db.collection('users').doc(userName).get();
+                    if (!userDoc.exists) return null;
+                    
+                    const userData = userDoc.data();
+                    const reflectionsSnapshot = await db.collection('users').doc(userName)
+                        .collection('reflections').orderBy('date', 'desc').get();
+                    
+                    const reflections = reflectionsSnapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data(),
+                        date: doc.data().date?.toDate?.() || new Date(doc.data().date)
+                    }));
+
+                    return {
+                        reflections: reflections,
+                        settings: userData.settings || { efficiency: 65, humanity: 72 }
+                    };
+                } else {
+                    return JSON.parse(localStorage.getItem(USER_DATA_PREFIX + userName) || 
+                        '{"reflections":[],"settings":{"efficiency":65,"humanity":72}}');
+                }
+            },
+
+            // ユーザーデータを保存
+            async saveUserData(userName, userData) {
+                if (isFirebaseEnabled) {
+                    await db.collection('users').doc(userName).update({
+                        settings: userData.settings
+                    });
+
+                    // 振り返りデータは個別に保存
+                    const batch = db.batch();
+                    userData.reflections.forEach(reflection => {
+                        const docId = reflection.id || db.collection('users').doc().id;
+                        const ref = db.collection('users').doc(userName)
+                            .collection('reflections').doc(docId);
+                        batch.set(ref, {
+                            ...reflection,
+                            date: reflection.date instanceof Date ? 
+                                firebase.firestore.Timestamp.fromDate(reflection.date) : 
+                                reflection.date
+                        }, { merge: true });
+                    });
+                    await batch.commit();
+                } else {
+                    localStorage.setItem(USER_DATA_PREFIX + userName, JSON.stringify(userData));
+                }
+            },
+
+            // 組織設定を取得
+            async getOrgSettings() {
+                if (isFirebaseEnabled) {
+                    const doc = await db.collection('organizationSettings').doc('resonance').get();
+                    return doc.exists ? doc.data().colors : null;
+                } else {
+                    const data = localStorage.getItem(ORG_RESONANCE_SETTINGS_KEY);
+                    return data ? JSON.parse(data) : null;
+                }
+            },
+
+            // 組織設定を保存
+            async saveOrgSettings(settings) {
+                if (isFirebaseEnabled) {
+                    await db.collection('organizationSettings').doc('resonance').set({
+                        colors: settings,
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } else {
+                    localStorage.setItem(ORG_RESONANCE_SETTINGS_KEY, JSON.stringify(settings));
+                }
+            },
+
+            // ユーザーの共鳴設定を取得
+            async getUserResonanceSettings(userName) {
+                if (isFirebaseEnabled) {
+                    const doc = await db.collection('users').doc(userName).get();
+                    if (!doc.exists) return null;
+                    return doc.data().resonanceSettings || null;
+                } else {
+                    const data = localStorage.getItem(USER_RESONANCE_PREFIX + userName);
+                    return data ? JSON.parse(data) : null;
+                }
+            },
+
+            // ユーザーの共鳴設定を保存
+            async saveUserResonanceSettings(userName, settings) {
+                if (isFirebaseEnabled) {
+                    await db.collection('users').doc(userName).update({
+                        resonanceSettings: settings,
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } else {
+                    localStorage.setItem(USER_RESONANCE_PREFIX + userName, JSON.stringify(settings));
+                }
+            },
+
+            // 最後に選択したユーザーを保存
+            setLastUser(userName) {
+                localStorage.setItem('last_selected_user', userName);
+            },
+
+            // 最後に選択したユーザーを取得
+            getLastUser() {
+                return localStorage.getItem('last_selected_user');
+            }
+        };
+
+        // デフォルト共鳴色設定
+        const defaultResonanceColors = {
+            '安心': { color: '#90EE90', description: '淡い緑' },
+            '焦り': { color: '#FF6B6B', description: '赤' },
+            '充実': { color: '#FFD700', description: '金色' },
+            '静謐': { color: '#87CEEB', description: '空色' },
+            '期待': { color: '#FFA07A', description: '珊瑚色' }
+        };
+
+        // プリセット定義
+        const resonancePresets = {
+            'default': {
+                '安心': { color: '#90EE90', description: '淡い緑' },
+                '焦り': { color: '#FF6B6B', description: '赤' },
+                '充実': { color: '#FFD700', description: '金色' },
+                '静謐': { color: '#87CEEB', description: '空色' },
+                '期待': { color: '#FFA07A', description: '珊瑚色' }
+            },
+            'japan': {
+                '安らぎ': { color: '#A8C97F', description: '若草色' },
+                '情熱': { color: '#E73C37', description: '朱色' },
+                '満足': { color: '#F39800', description: '金茶' },
+                '静寂': { color: '#89C3EB', description: '空色' },
+                '希望': { color: '#FFB6C1', description: '桃色' }
+            },
+            'china': {
+                '平和': { color: '#7FFFD4', description: '翡翠色' },
+                '活力': { color: '#FF0000', description: '中国紅' },
+                '繁栄': { color: '#FFD700', description: '皇帝黄' },
+                '知恵': { color: '#4169E1', description: '青磁' },
+                '幸運': { color: '#FF69B4', description: '桃花' }
+            },
+            'western': {
+                'Calm': { color: '#B0E0E6', description: 'Powder Blue' },
+                'Alert': { color: '#DC143C', description: 'Crimson' },
+                'Happy': { color: '#FFD700', description: 'Gold' },
+                'Peace': { color: '#E6E6FA', description: 'Lavender' },
+                'Hope': { color: '#98FB98', description: 'Pale Green' }
+            },
+            'nature': {
+                '森林': { color: '#228B22', description: '深緑' },
+                '炎': { color: '#FF4500', description: 'オレンジレッド' },
+                '太陽': { color: '#FFA500', description: 'オレンジ' },
+                '海': { color: '#4682B4', description: '鋼青' },
+                '花': { color: '#FF1493', description: 'ディープピンク' }
+            },
+            'minimal': {
+                '白': { color: '#FFFFFF', description: '純白' },
+                '黒': { color: '#000000', description: '漆黒' },
+                '灰': { color: '#808080', description: 'グレー' },
+                '銀': { color: '#C0C0C0', description: 'シルバー' },
+                '炭': { color: '#36454F', description: 'チャコール' }
+            }
+        };
+
+        // 現在の共鳴色設定
+        let resonanceColors = {...defaultResonanceColors};
+        let usePersonalSettings = false;  // 個人設定を使用するか
+
+        // カラーパレット
+        const colorPalette = [
+            { name: '夕焼けオレンジ', color: '#FF6B35' },
+            { name: '黄昏の紫', color: '#9B59B6' },
+            { name: '夜明けのピンク', color: '#FFB6C1' },
+            { name: '深い青', color: '#1E3A8A' },
+            { name: '柔らかな緑', color: '#A8E6CF' },
+            { name: '金色', color: '#FFD700' },
+            { name: '珊瑚色', color: '#FF7F50' },
+            { name: 'ラベンダー', color: '#E6E6FA' },
+            { name: '空色', color: '#87CEEB' },
+            { name: '桃色', color: '#FFB7C5' },
+            { name: '翡翠色', color: '#7FFFD4' },
+            { name: '琥珀色', color: '#FFBF00' },
+            { name: '藤色', color: '#BDB5D5' },
+            { name: '若草色', color: '#C3D825' },
+            { name: '朱色', color: '#E73C37' },
+            { name: '水色', color: '#89CFF0' },
+            { name: '薄紅色', color: '#F0908D' },
+            { name: '緑青色', color: '#47885E' }
+        ];
+
+        // グラデーションプリセット
+        const gradientPresets = [
+            { name: '夕暮れの空', colors: ['#FF6B35', '#FFA07A', '#FFD700'], angle: 135 },
+            { name: '朝焼け', colors: ['#FFB6C1', '#FFA07A', '#FFBF00'], angle: 90 },
+            { name: '夜明け前', colors: ['#1E3A8A', '#9B59B6', '#FFB6C1'], angle: 180 },
+            { name: '真昼の輝き', colors: ['#87CEEB', '#FFD700', '#FFA500'], angle: 0 },
+            { name: '静かな黄昏', colors: ['#9B59B6', '#FF7F50', '#1E3A8A'], angle: 270 },
+            { name: '希望の朝', colors: ['#A8E6CF', '#FFD700', '#FF6B35'], angle: 45 },
+            { name: '穏やかな夕方', colors: ['#FFB7C5', '#E6E6FA', '#87CEEB'], angle: 135 },
+            { name: '情熱の午後', colors: ['#E73C37', '#FFBF00', '#FF7F50'], angle: 90 }
+        ];
+
+        // 初期化
+        document.addEventListener('DOMContentLoaded', async function() {
+            await loadResonanceSettings();
+            await loadUsers();
+            checkSunsetMode();
+            updateBackgroundGradient();
+            initializeSliders();
+            
+            // 音声録音機能の利用可能性をチェック
+            await checkMicrophoneAvailability();
+            initializeColorPicker();
+            initializeGradientPicker();
+            initializeMixPicker();
+            renderResonanceButtons();
+        });
+
+        // 共鳴設定の読み込み
+        async function loadResonanceSettings() {
+            // 組織設定をキャッシュから取得（初回のみFirestoreから取得）
+            if (!orgResonanceSettingsCache) {
+                const orgSettings = await DB.getOrgSettings();
+                orgResonanceSettingsCache = orgSettings || {...defaultResonanceColors};
+            }
+            
+            if (!currentUser) {
+                // ユーザー未選択の場合は組織標準設定
+                resonanceColors = orgResonanceSettingsCache;
+                usePersonalSettings = false;
+                return;
+            }
+
+            // ユーザーの個人設定フラグをチェック
+            const personalSettings = await DB.getUserResonanceSettings(currentUser);
+            
+            if (personalSettings) {
+                usePersonalSettings = personalSettings.usePersonal;
+                
+                if (usePersonalSettings && personalSettings.settings) {
+                    // 個人カスタマイズ設定を使用
+                    resonanceColors = personalSettings.settings;
+                } else {
+                    // 組織標準設定を使用（キャッシュから）
+                    resonanceColors = orgResonanceSettingsCache;
+                }
+            } else {
+                // 初回は組織標準設定（キャッシュから）
+                resonanceColors = orgResonanceSettingsCache;
+                usePersonalSettings = false;
+            }
+        }
+
+        // 共鳴ボタンの描画
+        function renderResonanceButtons() {
+            const container = document.getElementById('resonanceButtons');
+            container.innerHTML = '';
+            
+            Object.entries(resonanceColors).forEach(([emotion, data]) => {
+                const button = document.createElement('button');
+                button.onclick = () => selectResonance(emotion);
+                button.className = 'w-full p-3 rounded-lg transition-all transform hover:scale-105';
+                button.style.backgroundColor = data.color;
+                
+                // 明度に応じた文字色
+                const rgb = hexToRgb(data.color);
+                const brightness = (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000;
+                button.style.color = brightness > 128 ? '#1F2937' : '#FFFFFF';
+                
+                button.innerHTML = `<span class="font-semibold">${emotion} - ${data.description}</span>`;
+                container.appendChild(button);
+            });
+        }
+
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? {
+                r: parseInt(result[1], 16),
+                g: parseInt(result[2], 16),
+                b: parseInt(result[3], 16)
+            } : { r: 0, g: 0, b: 0 };
+        }
+
+        // ユーザー管理
+        async function loadUsers() {
+            const users = await DB.getUsers();
+            const select = document.getElementById('userSelect');
+            select.innerHTML = '<option value="">ユーザーを選択...</option>';
+            
+            users.forEach(user => {
+                const option = document.createElement('option');
+                option.value = user;
+                option.textContent = user;
+                select.appendChild(option);
+            });
+
+            // 最後に選択したユーザーを復元
+            const lastUser = DB.getLastUser();
+            if (lastUser && users.includes(lastUser)) {
+                select.value = lastUser;
+                await switchUser();
+            }
+        }
+
+        function showAddUserDialog() {
+            document.getElementById('addUserDialog').classList.remove('hidden');
+            document.getElementById('newUserName').value = '';
+            document.getElementById('newUserName').focus();
+        }
+
+        function hideAddUserDialog() {
+            document.getElementById('addUserDialog').classList.add('hidden');
+        }
+
+        async function addUser() {
+            const userName = document.getElementById('newUserName').value.trim();
+            if (!userName) {
+                await customAlert('ユーザー名を入力してください');
+                return;
+            }
+
+            const users = await DB.getUsers();
+            if (users.includes(userName)) {
+                await customAlert('このユーザー名は既に存在します');
+                return;
+            }
+
+            // 新規ユーザーのデータを初期化
+            const userData = {
+                reflections: [],
+                settings: {
+                    efficiency: 65,
+                    humanity: 72
+                }
+            };
+            await DB.addUser(userName, userData);
+            
+            await loadUsers();
+            document.getElementById('userSelect').value = userName;
+            await switchUser();
+            hideAddUserDialog();
+        }
+
+        async function switchUser() {
+            const userName = document.getElementById('userSelect').value;
+            if (!userName) {
+                currentUser = '';
+                dailyReflections = [];
+                await loadResonanceSettings();
+                renderResonanceButtons();
+                displayReflections();
+                return;
+            }
+
+            showLoading(`${userName}さんのデータを読み込んでいます...`);
+            
+            try {
+                currentUser = userName;
+                DB.setLastUser(userName);
+                
+                // ユーザーデータを読み込む
+                const userData = await DB.getUserData(userName);
+                dailyReflections = userData.reflections || [];
+                efficiency = userData.settings?.efficiency || 65;
+                humanity = userData.settings?.humanity || 72;
+                
+                // 共鳴設定を読み込む
+                await loadResonanceSettings();
+                renderResonanceButtons();
+                
+                // UIを更新
+                document.getElementById('efficiencySlider').value = efficiency;
+                document.getElementById('humanitySlider').value = humanity;
+                document.getElementById('efficiencyValue').textContent = efficiency;
+                document.getElementById('humanityValue').textContent = humanity;
+                updateBackgroundGradient();
+                updateResonance();
+                displayReflections();
+                
+                hideLoading();
+            } catch (error) {
+                hideLoading();
+                console.error('Switch user error:', error);
+                await customAlert('❌ ユーザーデータの読み込みに失敗しました');
+            }
+        }
+
+        async function saveUserData() {
+            if (!currentUser) return;
+            
+            const userData = {
+                reflections: dailyReflections,
+                settings: {
+                    efficiency: efficiency,
+                    humanity: humanity
+                }
+            };
+            await DB.saveUserData(currentUser, userData);
+        }
+
+        async function exportData() {
+            if (!currentUser) {
+                await customAlert('ユーザーを選択してください');
+                return;
+            }
+
+            const userData = JSON.parse(localStorage.getItem(USER_DATA_PREFIX + currentUser) || '{}');
+            const dataStr = JSON.stringify(userData, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `resonance_${currentUser}_${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        async function showImportDialog() {
+            if (!currentUser) {
+                await customAlert('先にユーザーを選択してください');
+                return;
+            }
+            document.getElementById('importDialog').classList.remove('hidden');
+        }
+
+        function hideImportDialog() {
+            document.getElementById('importDialog').classList.add('hidden');
+            document.getElementById('importFile').value = '';
+        }
+
+        async function importData() {
+            const fileInput = document.getElementById('importFile');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                await customAlert('ファイルを選択してください');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const userData = JSON.parse(e.target.result);
+                    localStorage.setItem(USER_DATA_PREFIX + currentUser, JSON.stringify(userData));
+                    await switchUser();
+                    hideImportDialog();
+                    await customAlert('データをインポートしました');
+                } catch (error) {
+                    await customAlert('ファイルの読み込みに失敗しました: ' + error.message);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // データテーブル表示
+        async function showDataTable() {
+            showLoading('データを読み込んでいます...');
+            
+            document.getElementById('dataTableDialog').classList.remove('hidden');
+            
+            try {
+                // ユーザーフィルター設定
+                const users = await DB.getUsers();
+                const filterSelect = document.getElementById('tableUserFilter');
+                filterSelect.innerHTML = '<option value="">全ユーザー</option>';
+                users.forEach(user => {
+                    const option = document.createElement('option');
+                    option.value = user;
+                    option.textContent = user;
+                    filterSelect.appendChild(option);
+                });
+                
+                await updateDataTable();
+                hideLoading();
+            } catch (error) {
+                hideLoading();
+                console.error('Data table error:', error);
+                await customAlert('❌ データの読み込みに失敗しました');
+            }
+        }
+
+        function hideDataTable() {
+            document.getElementById('dataTableDialog').classList.add('hidden');
+        }
+
+        async function updateDataTable() {
+            showLoading('データを更新しています...');
+            
+            const users = await DB.getUsers();
+            const userFilter = document.getElementById('tableUserFilter').value;
+            const dateFrom = document.getElementById('tableDateFrom').value;
+            const dateTo = document.getElementById('tableDateTo').value;
+            
+            // 中間テーブルデータを作成
+            const tableData = [];
+            
+            for (const user of users) {
+                if (userFilter && user !== userFilter) continue;
+                
+                const userData = await DB.getUserData(user);
+                const reflections = userData.reflections || [];
+                
+                reflections.forEach(reflection => {
+                    // 日付フィルター
+                    const reflectionDate = new Date(reflection.timestamp || reflection.date);
+                    if (dateFrom && reflectionDate < new Date(dateFrom)) return;
+                    if (dateTo && reflectionDate > new Date(dateTo + 'T23:59:59')) return;
+                    
+                    // 共鳴度計算
+                    const balance = Math.abs(reflection.efficiency - reflection.humanity);
+                    const average = (reflection.efficiency + reflection.humanity) / 2;
+                    let resonance = '要注意';
+                    if (balance < 10 && average > 70) resonance = '高調和';
+                    else if (balance < 20 && average > 60) resonance = '良好';
+                    else if (balance < 30) resonance = '調整中';
+                    
+                    tableData.push({
+                        user: user,
+                        date: reflection.date,
+                        timestamp: reflection.timestamp || reflection.date,
+                        colorText: reflection.color,
+                        colorCode: reflection.selectedColor,
+                        sunsetText: reflection.sunset,
+                        gradientColors: reflection.gradientColors,
+                        gradientAngle: reflection.gradientAngle,
+                        lightText: reflection.light,
+                        mixedColor: reflection.finalMixedColor,
+                        mixedColorsList: reflection.mixedColors,
+                        efficiency: reflection.efficiency,
+                        humanity: reflection.humanity,
+                        resonance: resonance
+                    });
+                });
+            }
+            
+            // 日付でソート（新しい順）
+            tableData.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            
+            // テーブル描画
+            const tbody = document.getElementById('dataTableBody');
+            tbody.innerHTML = '';
+            
+            tableData.forEach((row, index) => {
+                const tr = document.createElement('tr');
+                tr.className = index % 2 === 0 ? 'bg-white' : 'bg-gray-50';
+                
+                // グラデーション表示
+                let gradientDisplay = '-';
+                if (row.gradientColors && row.gradientColors.length > 0) {
+                    gradientDisplay = `<div style="width: 100px; height: 30px; border-radius: 4px; background: linear-gradient(${row.gradientAngle}deg, ${row.gradientColors.join(', ')})"></div>`;
+                }
+                
+                // 調合色表示
+                let mixedColorDisplay = '-';
+                if (row.mixedColor) {
+                    let colorsList = '';
+                    if (row.mixedColorsList && row.mixedColorsList.length > 0) {
+                        colorsList = row.mixedColorsList.map(c => `<div style="display: inline-block; width: 16px; height: 16px; background: ${c}; border: 1px solid #ccc; border-radius: 2px; margin-right: 2px;"></div>`).join('');
+                    }
+                    mixedColorDisplay = `
+                        <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
+                            <div style="width: 40px; height: 40px; border-radius: 50%; background: ${row.mixedColor}; border: 2px solid #ccc;"></div>
+                            <div style="display: flex; flex-wrap: wrap; max-width: 100px;">${colorsList}</div>
+                        </div>
+                    `;
+                }
+                
+                // 日付フォーマット（年/月/日）
+                const formatDate = (dateValue) => {
+                    if (!dateValue) return '-';
+                    const date = dateValue instanceof Date ? dateValue : new Date(dateValue);
+                    const year = date.getFullYear();
+                    const month = (date.getMonth() + 1);
+                    const day = date.getDate();
+                    return `${year}/${month}/${day}`;
+                };
+                
+                tr.innerHTML = `
+                    <td class="border border-gray-300 p-2">${row.user}</td>
+                    <td class="border border-gray-300 p-2 whitespace-nowrap">${formatDate(row.date)}</td>
+                    <td class="border border-gray-300 p-2">${row.colorText}</td>
+                    <td class="border border-gray-300 p-2">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <div style="width: 40px; height: 40px; border-radius: 50%; background: ${row.colorCode}; border: 2px solid #ccc;"></div>
+                            <span style="font-family: monospace; font-size: 11px;">${row.colorCode}</span>
+                        </div>
+                    </td>
+                    <td class="border border-gray-300 p-2" style="max-width: 200px;">${row.sunsetText}</td>
+                    <td class="border border-gray-300 p-2 text-center">${gradientDisplay}</td>
+                    <td class="border border-gray-300 p-2" style="max-width: 200px;">${row.lightText}</td>
+                    <td class="border border-gray-300 p-2 text-center">${mixedColorDisplay}</td>
+                    <td class="border border-gray-300 p-2 text-center">${row.efficiency}%</td>
+                    <td class="border border-gray-300 p-2 text-center">${row.humanity}%</td>
+                    <td class="border border-gray-300 p-2 text-center font-semibold">${row.resonance}</td>
+                `;
+                
+                tbody.appendChild(tr);
+            });
+            
+            document.getElementById('tableRowCount').textContent = tableData.length;
+            hideLoading();
+        }
+
+        // CSV出力
+        async function exportTableToCSV() {
+            const users = await DB.getUsers();
+            const userFilter = document.getElementById('tableUserFilter').value;
+            const dateFrom = document.getElementById('tableDateFrom').value;
+            const dateTo = document.getElementById('tableDateTo').value;
+            
+            // CSVヘッダー
+            let csv = 'ユーザー,日付,心の色,カラーコード,仕事の夕焼け,グラデーション角度,グラデーション色1,グラデーション色2,グラデーション色3,引き継ぐ光,調合色,調合元色数,効率性,人間性,共鳴度\n';
+            
+            for (const user of users) {
+                if (userFilter && user !== userFilter) continue;
+                
+                const userData = await DB.getUserData(user);
+                const reflections = userData.reflections || [];
+                
+                reflections.forEach(reflection => {
+                    // 日付フィルター
+                    const reflectionDate = new Date(reflection.timestamp || reflection.date);
+                    if (dateFrom && reflectionDate < new Date(dateFrom)) return;
+                    if (dateTo && reflectionDate > new Date(dateTo + 'T23:59:59')) return;
+                    
+                    // 共鳴度計算
+                    const balance = Math.abs(reflection.efficiency - reflection.humanity);
+                    const average = (reflection.efficiency + reflection.humanity) / 2;
+                    let resonance = '要注意';
+                    if (balance < 10 && average > 70) resonance = '高調和';
+                    else if (balance < 20 && average > 60) resonance = '良好';
+                    else if (balance < 30) resonance = '調整中';
+                    
+                    // グラデーション色
+                    const gradColors = reflection.gradientColors || [];
+                    const grad1 = gradColors[0] || '';
+                    const grad2 = gradColors[1] || '';
+                    const grad3 = gradColors[2] || '';
+                    
+                    // 日付フォーマット（年/月/日）
+                    const formatDateForExport = (dateValue) => {
+                        if (!dateValue) return '';
+                        const date = dateValue instanceof Date ? dateValue : new Date(dateValue);
+                        const year = date.getFullYear();
+                        const month = (date.getMonth() + 1);
+                        const day = date.getDate();
+                        return `${year}/${month}/${day}`;
+                    };
+                    
+                    // CSV行を追加（カンマとダブルクォートをエスケープ）
+                    const escapeCSV = (str) => {
+                        if (!str) return '';
+                        str = String(str);
+                        if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+                            return '"' + str.replace(/"/g, '""') + '"';
+                        }
+                        return str;
+                    };
+                    
+                    csv += [
+                        escapeCSV(user),
+                        escapeCSV(formatDateForExport(reflection.date)),
+                        escapeCSV(reflection.color),
+                        escapeCSV(reflection.selectedColor),
+                        escapeCSV(reflection.sunset),
+                        escapeCSV(reflection.gradientAngle),
+                        escapeCSV(grad1),
+                        escapeCSV(grad2),
+                        escapeCSV(grad3),
+                        escapeCSV(reflection.light),
+                        escapeCSV(reflection.finalMixedColor),
+                        escapeCSV(reflection.mixedColors ? reflection.mixedColors.length : 0),
+                        escapeCSV(reflection.efficiency),
+                        escapeCSV(reflection.humanity),
+                        escapeCSV(resonance)
+                    ].join(',') + '\n';
+                });
+            }
+            
+            // BOMを追加してExcelで正しく開けるようにする
+            const bom = '\uFEFF';
+            const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `resonance_data_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // Googleスプレッドシート出力
+        async function exportToGoogleSheets() {
+            const users = await DB.getUsers();
+            const userFilter = document.getElementById('tableUserFilter').value;
+            const dateFrom = document.getElementById('tableDateFrom').value;
+            const dateTo = document.getElementById('tableDateTo').value;
+            
+            // データ収集
+            const tableData = [];
+            
+            for (const user of users) {
+                if (userFilter && user !== userFilter) continue;
+                
+                const userData = await DB.getUserData(user);
+                const reflections = userData.reflections || [];
+                
+                reflections.forEach(reflection => {
+                    const reflectionDate = new Date(reflection.timestamp || reflection.date);
+                    if (dateFrom && reflectionDate < new Date(dateFrom)) return;
+                    if (dateTo && reflectionDate > new Date(dateTo + 'T23:59:59')) return;
+                    
+                    const balance = Math.abs(reflection.efficiency - reflection.humanity);
+                    const average = (reflection.efficiency + reflection.humanity) / 2;
+                    let resonance = '要注意';
+                    if (balance < 10 && average > 70) resonance = '高調和';
+                    else if (balance < 20 && average > 60) resonance = '良好';
+                    else if (balance < 30) resonance = '調整中';
+                    
+                    tableData.push({
+                        user: user,
+                        date: reflection.date,
+                        timestamp: reflection.timestamp || reflection.date,
+                        colorText: reflection.color,
+                        colorCode: reflection.selectedColor,
+                        sunsetText: reflection.sunset,
+                        gradientColors: reflection.gradientColors || [],
+                        gradientAngle: reflection.gradientAngle || 0,
+                        lightText: reflection.light,
+                        mixedColor: reflection.finalMixedColor,
+                        mixedColorsList: reflection.mixedColors || [],
+                        efficiency: reflection.efficiency,
+                        humanity: reflection.humanity,
+                        resonance: resonance
+                    });
+                });
+            }
+            
+            tableData.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            
+            // 日付フォーマット関数（年/月/日）
+            const formatDateForSheet = (dateValue) => {
+                if (!dateValue) return '';
+                const date = dateValue instanceof Date ? dateValue : new Date(dateValue);
+                const year = date.getFullYear();
+                const month = (date.getMonth() + 1);
+                const day = date.getDate();
+                return `${year}/${month}/${day}`;
+            };
+            
+            // TSV形式でデータ作成（タブ区切り）
+            let tsvData = 'ユーザー\t日付\t心の色\tカラーコード\t仕事の夕焼け\tグラデーション角度\tグラデーション色1\tグラデーション色2\tグラデーション色3\t引き継ぐ光\t調合色\t調合元色1\t調合元色2\t調合元色3\t調合元色4\t調合元色5\t効率性\t人間性\t共鳴度\n';
+            
+            tableData.forEach(row => {
+                const gradColors = row.gradientColors;
+                const mixColors = row.mixedColorsList;
+                
+                tsvData += [
+                    row.user,
+                    formatDateForSheet(row.date),
+                    row.colorText,
+                    row.colorCode,
+                    row.sunsetText,
+                    row.gradientAngle,
+                    gradColors[0] || '',
+                    gradColors[1] || '',
+                    gradColors[2] || '',
+                    row.lightText,
+                    row.mixedColor || '',
+                    mixColors[0] || '',
+                    mixColors[1] || '',
+                    mixColors[2] || '',
+                    mixColors[3] || '',
+                    mixColors[4] || '',
+                    row.efficiency + '%',
+                    row.humanity + '%',
+                    row.resonance
+                ].join('\t') + '\n';
+            });
+            
+            // Apps Scriptコード生成
+            const scriptCode = `function applyColors() {
+  const sheet = SpreadsheetApp.getActiveSheet();
+  const lastRow = sheet.getLastRow();
+  
+  // ヘッダー行のスタイル設定
+  const headerRange = sheet.getRange(1, 1, 1, sheet.getLastColumn());
+  headerRange.setBackground('#4A5568');
+  headerRange.setFontColor('#FFFFFF');
+  headerRange.setFontWeight('bold');
+  headerRange.setHorizontalAlignment('center');
+  
+  // データが存在する場合のみ処理
+  if (lastRow < 2) {
+    SpreadsheetApp.getUi().alert('データが見つかりません');
+    return;
+  }
+  
+  // カラーコード列（D列）に背景色を適用
+  for (let row = 2; row <= lastRow; row++) {
+    const colorCode = sheet.getRange(row, 4).getValue();
+    if (colorCode && colorCode.startsWith('#')) {
+      sheet.getRange(row, 4).setBackground(colorCode);
+      // 明るい色の場合は黒文字、暗い色の場合は白文字
+      const rgb = hexToRgb(colorCode);
+      const brightness = (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000;
+      sheet.getRange(row, 4).setFontColor(brightness > 128 ? '#000000' : '#FFFFFF');
+    }
+    
+    // グラデーション色1-3（G, H, I列）
+    for (let col = 7; col <= 9; col++) {
+      const gradColor = sheet.getRange(row, col).getValue();
+      if (gradColor && gradColor.startsWith('#')) {
+        sheet.getRange(row, col).setBackground(gradColor);
+        const rgb = hexToRgb(gradColor);
+        const brightness = (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000;
+        sheet.getRange(row, col).setFontColor(brightness > 128 ? '#000000' : '#FFFFFF');
+      }
+    }
+    
+    // 調合色（K列）
+    const mixedColor = sheet.getRange(row, 11).getValue();
+    if (mixedColor && mixedColor.startsWith('#')) {
+      sheet.getRange(row, 11).setBackground(mixedColor);
+      const rgb = hexToRgb(mixedColor);
+      const brightness = (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000;
+      sheet.getRange(row, 11).setFontColor(brightness > 128 ? '#000000' : '#FFFFFF');
+    }
+    
+    // 調合元色1-5（L, M, N, O, P列）
+    for (let col = 12; col <= 16; col++) {
+      const mixColor = sheet.getRange(row, col).getValue();
+      if (mixColor && mixColor.startsWith('#')) {
+        sheet.getRange(row, col).setBackground(mixColor);
+        const rgb = hexToRgb(mixColor);
+        const brightness = (rgb.r * 299 + rgb.g * 587 + rgb.b * 114) / 1000;
+        sheet.getRange(row, col).setFontColor(brightness > 128 ? '#000000' : '#FFFFFF');
+      }
+    }
+    
+    // 共鳴度に応じた背景色（S列）
+    const resonance = sheet.getRange(row, 19).getValue();
+    if (resonance === '高調和') {
+      sheet.getRange(row, 19).setBackground('#90EE90');
+    } else if (resonance === '良好') {
+      sheet.getRange(row, 19).setBackground('#87CEEB');
+    } else if (resonance === '調整中') {
+      sheet.getRange(row, 19).setBackground('#FFD700');
+    } else if (resonance === '要注意') {
+      sheet.getRange(row, 19).setBackground('#FF6B6B');
+      sheet.getRange(row, 19).setFontColor('#FFFFFF');
+    }
+  }
+  
+  // 列幅の自動調整
+  sheet.autoResizeColumns(1, sheet.getLastColumn());
+  
+  // 固定行設定（ヘッダーを固定）
+  sheet.setFrozenRows(1);
+  
+  SpreadsheetApp.getUi().alert('カラー設定が完了しました！');
+}
+
+function hexToRgb(hex) {
+  const result = /^#?([a-f\\d]{2})([a-f\\d]{2})([a-f\\d]{2})$/i.exec(hex);
+  return result ? {
+    r: parseInt(result[1], 16),
+    g: parseInt(result[2], 16),
+    b: parseInt(result[3], 16)
+  } : { r: 0, g: 0, b: 0 };
+}`;
+            
+            // ダイアログに表示
+            document.getElementById('sheetsData').value = tsvData;
+            document.getElementById('sheetsScript').value = scriptCode;
+            document.getElementById('googleSheetsDialog').classList.remove('hidden');
+        }
+
+        function hideGoogleSheetsDialog() {
+            document.getElementById('googleSheetsDialog').classList.add('hidden');
+            document.getElementById('copyDataStatus').classList.add('hidden');
+            document.getElementById('copyScriptStatus').classList.add('hidden');
+        }
+
+        function copyDataToClipboard() {
+            const textarea = document.getElementById('sheetsData');
+            textarea.select();
+            document.execCommand('copy');
+            
+            const status = document.getElementById('copyDataStatus');
+            status.classList.remove('hidden');
+            setTimeout(() => {
+                status.classList.add('hidden');
+            }, 3000);
+        }
+
+        // 共鳴設定ダイアログ
+        function showResonanceSettings() {
+            // ユーザー切り替え時に既に設定は読み込み済みなので、再読み込みは不要
+            document.getElementById('resonanceSettingsDialog').classList.remove('hidden');
+            
+            // 現在のモードに応じてラジオボタンを設定
+            if (!currentUser) {
+                // ユーザー未選択の場合は組織設定のみ編集可能
+                document.querySelector('input[name="settingsMode"][value="org"]').checked = true;
+                document.querySelector('input[name="settingsMode"][value="personal"]').disabled = true;
+                document.getElementById('personalModeWarning').classList.add('hidden');
+            } else {
+                document.querySelector('input[name="settingsMode"][value="personal"]').disabled = false;
+                if (usePersonalSettings) {
+                    document.querySelector('input[name="settingsMode"][value="personal"]').checked = true;
+                    document.getElementById('personalModeWarning').classList.remove('hidden');
+                } else {
+                    document.querySelector('input[name="settingsMode"][value="org"]').checked = true;
+                    document.getElementById('personalModeWarning').classList.add('hidden');
+                }
+            }
+            
+            renderEmotionsList();
+        }
+
+        async function switchSettingsMode(mode) {
+            if (mode === 'personal') {
+                if (!currentUser) {
+                    await customAlert('個人設定を使用するには、まずユーザーを選択してください');
+                    document.querySelector('input[name="settingsMode"][value="org"]').checked = true;
+                    return;
+                }
+                
+                if (!usePersonalSettings) {
+                    // 組織設定から個人設定へ切り替え：組織設定をコピー（キャッシュから）
+                    resonanceColors = JSON.parse(JSON.stringify(orgResonanceSettingsCache));
+                }
+                usePersonalSettings = true;
+                document.getElementById('personalModeWarning').classList.remove('hidden');
+            } else {
+                // 組織設定を使用（キャッシュから）
+                resonanceColors = JSON.parse(JSON.stringify(orgResonanceSettingsCache));
+                usePersonalSettings = false;
+                document.getElementById('personalModeWarning').classList.add('hidden');
+            }
+            
+            renderEmotionsList();
+        }
+
+        async function exportOrgSettings() {
+            const orgSettings = await DB.getOrgSettings();
+            const settings = orgSettings || defaultResonanceColors;
+            
+            const dataStr = JSON.stringify(settings, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `resonance_org_settings_${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importOrgSettings() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json';
+            input.onchange = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                const reader = new FileReader();
+                reader.onload = async (event) => {
+                    try {
+                        const settings = JSON.parse(event.target.result);
+                        if (await customConfirm('組織標準設定をインポートしますか？現在の組織設定が上書きされます。')) {
+                            try {
+                                await DB.saveOrgSettings(settings);
+                                // キャッシュを更新
+                                orgResonanceSettingsCache = JSON.parse(JSON.stringify(settings));
+                                // 組織設定モードの場合は即座に反映
+                                if (!usePersonalSettings) {
+                                    resonanceColors = settings;
+                                    renderEmotionsList();
+                                }
+                                await customAlert('✅ 組織設定をインポートしました');
+                            } catch (err) {
+                                console.error('Import error:', err);
+                                await customAlert('❌ インポートに失敗しました');
+                            }
+                        }
+                    } catch (error) {
+                        await customAlert('ファイルの読み込みに失敗しました: ' + error.message);
+                    }
+                };
+                reader.readAsText(file);
+            };
+            input.click();
+        }
+
+        function hideResonanceSettings() {
+            document.getElementById('resonanceSettingsDialog').classList.add('hidden');
+        }
+
+        function renderEmotionsList() {
+            const container = document.getElementById('emotionsList');
+            container.innerHTML = '';
+            
+            Object.entries(resonanceColors).forEach(([emotion, data], index) => {
+                const div = document.createElement('div');
+                div.className = 'bg-gray-50 rounded-lg p-4 flex items-center gap-3';
+                
+                div.innerHTML = `
+                    <div class="flex-1 grid grid-cols-3 gap-3">
+                        <input type="text" value="${emotion}" 
+                               onchange="updateEmotion(${index}, 'name', this.value)"
+                               class="p-2 rounded border border-gray-300 font-semibold"
+                               placeholder="感情名">
+                        <input type="text" value="${data.description}" 
+                               onchange="updateEmotion(${index}, 'description', this.value)"
+                               class="p-2 rounded border border-gray-300"
+                               placeholder="説明">
+                        <div class="flex gap-2 items-center">
+                            <input type="color" value="${data.color}" 
+                                   onchange="updateEmotion(${index}, 'color', this.value)"
+                                   class="w-12 h-10 rounded cursor-pointer">
+                            <input type="text" value="${data.color}" 
+                                   onchange="updateEmotion(${index}, 'color', this.value)"
+                                   class="flex-1 p-2 rounded border border-gray-300 font-mono text-sm"
+                                   placeholder="#000000">
+                        </div>
+                    </div>
+                    <button onclick="deleteEmotion(${index})" 
+                            class="bg-red-500 text-white px-3 py-2 rounded hover:bg-red-600 transition-all">
+                        削除
+                    </button>
+                `;
+                
+                container.appendChild(div);
+            });
+        }
+
+        function updateEmotion(index, field, value) {
+            const emotions = Object.entries(resonanceColors);
+            const [oldName, data] = emotions[index];
+            
+            if (field === 'name') {
+                // 名前変更
+                delete resonanceColors[oldName];
+                resonanceColors[value] = data;
+            } else if (field === 'description') {
+                resonanceColors[oldName].description = value;
+            } else if (field === 'color') {
+                resonanceColors[oldName].color = value;
+            }
+            
+            renderEmotionsList();
+        }
+
+        async function deleteEmotion(index) {
+            const emotions = Object.entries(resonanceColors);
+            const [name] = emotions[index];
+            
+            if (Object.keys(resonanceColors).length <= 1) {
+                await customAlert('最低1つの感情は必要です');
+                return;
+            }
+            
+            if (await customConfirm(`「${name}」を削除しますか？`)) {
+                delete resonanceColors[name];
+                renderEmotionsList();
+            }
+        }
+
+        async function addCustomEmotion() {
+            const newName = await customPrompt('新しい感情名を入力してください：');
+            if (!newName) return;
+            
+            if (resonanceColors[newName]) {
+                await customAlert('この感情名は既に存在します');
+                return;
+            }
+            
+            resonanceColors[newName] = {
+                color: '#808080',
+                description: '説明を入力'
+            };
+            
+            renderEmotionsList();
+        }
+
+        async function applyPreset(presetName) {
+            if (await customConfirm('現在の設定が上書きされます。よろしいですか？')) {
+                resonanceColors = JSON.parse(JSON.stringify(resonancePresets[presetName]));
+                renderEmotionsList();
+            }
+        }
+
+        async function saveResonanceSettings() {
+            if (!currentUser && usePersonalSettings) {
+                await customAlert('個人設定を保存するには、ユーザーを選択してください');
+                return;
+            }
+            
+            showLoading('設定を保存しています...');
+            
+            try {
+                if (usePersonalSettings && currentUser) {
+                    // 個人設定として保存
+                    const data = {
+                        usePersonal: true,
+                        settings: resonanceColors
+                    };
+                    await DB.saveUserResonanceSettings(currentUser, data);
+                    hideLoading();
+                    await customAlert(`✅ ${currentUser}さんの個人設定を保存しました`);
+                } else {
+                    // 組織標準設定として保存
+                    await DB.saveOrgSettings(resonanceColors);
+                    
+                    // キャッシュを更新
+                    orgResonanceSettingsCache = JSON.parse(JSON.stringify(resonanceColors));
+                    
+                    if (currentUser) {
+                        // ユーザーの設定フラグを更新（組織設定を使用）
+                        const data = {
+                            usePersonal: false,
+                            settings: null
+                        };
+                        await DB.saveUserResonanceSettings(currentUser, data);
+                    }
+                    
+                    hideLoading();
+                    await customAlert('✅ 組織標準設定を保存しました（すべてのユーザーの初期設定になります）');
+                }
+                
+                renderResonanceButtons();
+                hideResonanceSettings();
+            } catch (error) {
+                hideLoading();
+                console.error('Save error:', error);
+                await customAlert('❌ 設定の保存に失敗しました');
+            }
+        }
+
+        async function resetResonanceSettings() {
+            const mode = usePersonalSettings ? '個人設定' : '組織標準設定';
+            if (await customConfirm(`${mode}をデフォルトに戻しますか？すべてのカスタマイズが失われます。`)) {
+                resonanceColors = JSON.parse(JSON.stringify(defaultResonanceColors));
+                
+                if (usePersonalSettings && currentUser) {
+                    const data = {
+                        usePersonal: true,
+                        settings: resonanceColors
+                    };
+                    await DB.saveUserResonanceSettings(currentUser, data);
+                } else {
+                    await DB.saveOrgSettings(resonanceColors);
+                    // キャッシュを更新
+                    orgResonanceSettingsCache = JSON.parse(JSON.stringify(resonanceColors));
+                }
+                
+                renderEmotionsList();
+                renderResonanceButtons();
+                await customAlert(`✅ ${mode}をデフォルトに戻しました`);
+            }
+        }
+
+        function copyScriptToClipboard() {
+            const textarea = document.getElementById('sheetsScript');
+            textarea.select();
+            document.execCommand('copy');
+            
+            const status = document.getElementById('copyScriptStatus');
+            status.classList.remove('hidden');
+            setTimeout(() => {
+                status.classList.add('hidden');
+            }, 3000);
+        }
+
+        // 夕焼けモードチェック
+        function checkSunsetMode() {
+            const hour = new Date().getHours();
+            if (hour >= 16 && hour < 19) {
+                document.getElementById('sunsetNotice').classList.remove('hidden');
+            }
+        }
+
+        // スライダー初期化
+        function initializeSliders() {
+            const effSlider = document.getElementById('efficiencySlider');
+            const humSlider = document.getElementById('humanitySlider');
+
+            effSlider.addEventListener('input', function() {
+                efficiency = parseInt(this.value);
+                document.getElementById('efficiencyValue').textContent = efficiency;
+                this.style.background = `linear-gradient(to right, #3B82F6 0%, #60A5FA ${efficiency}%, #E5E7EB ${efficiency}%, #E5E7EB 100%)`;
+                updateBackgroundGradient();
+                updateResonance();
+                if (currentUser) saveUserData();
+            });
+
+            humSlider.addEventListener('input', function() {
+                humanity = parseInt(this.value);
+                document.getElementById('humanityValue').textContent = humanity;
+                this.style.background = `linear-gradient(to right, #FB923C 0%, #FDBA74 ${humanity}%, #E5E7EB ${humanity}%, #E5E7EB 100%)`;
+                updateBackgroundGradient();
+                updateResonance();
+                if (currentUser) saveUserData();
+            });
+        }
+
+        // 背景グラデーション更新
+        function updateBackgroundGradient() {
+            const blueIntensity = efficiency / 100;
+            const orangeIntensity = humanity / 100;
+            const body = document.getElementById('mainBody');
+            body.style.background = `linear-gradient(135deg, rgba(59, 130, 246, ${blueIntensity}) 0%, rgba(251, 146, 60, ${orangeIntensity}) 50%, rgba(251, 191, 36, ${(blueIntensity + orangeIntensity) / 2}) 100%)`;
+        }
+
+        // 共鳴度更新
+        function updateResonance() {
+            const balance = Math.abs(efficiency - humanity);
+            const average = (efficiency + humanity) / 2;
+            let level = '要注意';
+            
+            if (balance < 10 && average > 70) level = '高調和';
+            else if (balance < 20 && average > 60) level = '良好';
+            else if (balance < 30) level = '調整中';
+            
+            document.getElementById('resonanceLevel').textContent = level;
+        }
+
+        // 共鳴選択
+        function selectResonance(emotion) {
+            currentResonance = emotion;
+            document.getElementById('currentResonanceText').textContent = emotion;
+            document.getElementById('currentResonanceDisplay').classList.remove('hidden');
+        }
+
+        // カラーピッカー初期化
+        function initializeColorPicker() {
+            // クイックカラー生成
+            const quickColors = document.getElementById('quickColors');
+            colorPalette.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full aspect-square rounded-lg transition-all transform hover:scale-110';
+                btn.style.backgroundColor = item.color;
+                btn.title = item.name;
+                btn.onclick = () => {
+                    selectedColor = item.color;
+                    updateColorDisplay();
+                };
+                quickColors.appendChild(btn);
+            });
+
+            // 色相バー
+            const hueBar = document.getElementById('hueBar');
+            hueBar.addEventListener('click', function(e) {
+                const rect = this.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const percentage = x / rect.width;
+                hue = Math.round(percentage * 360);
+                updateColorFromHSL();
+            });
+
+            // 彩度・明度パレット
+            const slPalette = document.getElementById('slPalette');
+            slPalette.addEventListener('click', function(e) {
+                const rect = this.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                saturation = Math.round((x / rect.width) * 100);
+                lightness = Math.round(100 - (y / rect.height) * 100);
+                updateColorFromHSL();
+            });
+
+            updateColorFromHSL();
+        }
+
+        // HSLから色を更新
+        function updateColorFromHSL() {
+            selectedColor = hslToHex(hue, saturation, lightness);
+            updateColorDisplay();
+            updateSLPalette();
+            
+            // ポインター位置更新
+            document.getElementById('huePointer').style.left = `${(hue / 360) * 100}%`;
+            document.getElementById('slPointer').style.left = `${saturation}%`;
+            document.getElementById('slPointer').style.top = `${100 - lightness}%`;
+            document.getElementById('slPointer').style.backgroundColor = selectedColor;
+            
+            // 値表示更新
+            document.getElementById('hueValue').textContent = hue;
+            document.getElementById('satValue').textContent = saturation;
+            document.getElementById('lightValue').textContent = lightness;
+        }
+
+        // 彩度・明度パレット更新
+        function updateSLPalette() {
+            const slPalette = document.getElementById('slPalette');
+            slPalette.style.background = `
+                linear-gradient(to bottom, 
+                    hsl(${hue}, 100%, 100%) 0%,
+                    hsl(${hue}, 100%, 50%) 50%,
+                    hsl(${hue}, 100%, 0%) 100%
+                ),
+                linear-gradient(to right,
+                    hsl(${hue}, 0%, 50%),
+                    hsl(${hue}, 100%, 50%)
+                )
+            `;
+            slPalette.style.backgroundBlendMode = 'multiply';
+        }
+
+        // HSLからHEXへ変換
+        function hslToHex(h, s, l) {
+            l /= 100;
+            const a = s * Math.min(l, 1 - l) / 100;
+            const f = n => {
+                const k = (n + h / 30) % 12;
+                const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+                return Math.round(255 * color).toString(16).padStart(2, '0');
+            };
+            return `#${f(0)}${f(8)}${f(4)}`;
+        }
+
+        // 色表示更新
+        function updateColorDisplay() {
+            document.getElementById('selectedColorPreview').style.backgroundColor = selectedColor;
+            document.getElementById('selectedColorName').textContent = selectedColor;
+            document.getElementById('colorPreview').style.backgroundColor = selectedColor;
+            document.getElementById('hexValue').textContent = selectedColor;
+            document.getElementById('hslValue').textContent = `HSL(${hue}, ${saturation}%, ${lightness}%)`;
+        }
+
+        // グラデーションピッカー初期化
+        function initializeGradientPicker() {
+            const presetsContainer = document.getElementById('gradientPresets');
+            gradientPresets.forEach((preset, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'p-3 rounded-lg hover:ring-2 ring-blue-500 transition-all';
+                btn.style.background = `linear-gradient(${preset.angle}deg, ${preset.colors.join(', ')})`;
+                btn.innerHTML = `<span class="text-white text-xs font-semibold drop-shadow-lg">${preset.name}</span>`;
+                btn.onclick = () => {
+                    gradientColors = [...preset.colors];
+                    gradientAngle = preset.angle;
+                    updateGradientDisplay();
+                    document.getElementById('sunsetInput').value = preset.name;
+                };
+                presetsContainer.appendChild(btn);
+            });
+
+            document.getElementById('angleSlider').addEventListener('input', function() {
+                gradientAngle = parseInt(this.value);
+                document.getElementById('angleValue').textContent = gradientAngle;
+                updateGradientDisplay();
+            });
+        }
+
+        // グラデーション表示更新
+        function updateGradientDisplay() {
+            const preview = document.getElementById('gradientPreview');
+            preview.style.background = `linear-gradient(${gradientAngle}deg, ${gradientColors.join(', ')})`;
+        }
+
+        // 色調合ピッカー初期化
+        function initializeMixPicker() {
+            const mixColorsContainer = document.getElementById('mixColors');
+            colorPalette.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full aspect-square rounded-lg transition-all transform hover:scale-110';
+                btn.style.backgroundColor = item.color;
+                btn.title = item.name;
+                btn.onclick = () => addColorToMix(item.color);
+                mixColorsContainer.appendChild(btn);
+            });
+        }
+
+        // 色を調合に追加
+        function addColorToMix(color) {
+            if (mixedColors.length < 5) {
+                mixedColors.push(color);
+                updateMixedColorsDisplay();
+            }
+        }
+
+        // 調合色から削除
+        function removeColorFromMix(index) {
+            mixedColors.splice(index, 1);
+            updateMixedColorsDisplay();
+        }
+
+        // 調合色表示更新
+        function updateMixedColorsDisplay() {
+            if (mixedColors.length > 0) {
+                document.getElementById('mixedColorsPreview').classList.remove('hidden');
+                const resultColor = mixColors(mixedColors);
+                document.getElementById('mixedColorResult').style.backgroundColor = resultColor;
+                
+                const listContainer = document.getElementById('mixedColorsList');
+                listContainer.innerHTML = '';
+                mixedColors.forEach((color, index) => {
+                    const div = document.createElement('div');
+                    div.className = 'flex items-center gap-1 bg-white rounded px-2 py-1';
+                    div.innerHTML = `
+                        <div class="w-4 h-4 rounded" style="background-color: ${color};"></div>
+                        <span class="text-xs text-gray-600">${getColorName(color)}</span>
+                        <button onclick="removeColorFromMix(${index})" class="text-red-500 text-xs font-bold ml-1">×</button>
+                    `;
+                    listContainer.appendChild(div);
+                });
+            } else {
+                document.getElementById('mixedColorsPreview').classList.add('hidden');
+            }
+        }
+
+        // 色を調合
+        function mixColors(colors) {
+            if (colors.length === 0) return '#FFFFFF';
+            if (colors.length === 1) return colors[0];
+            
+            const rgbs = colors.map(color => {
+                const hex = color.replace('#', '');
+                return {
+                    r: parseInt(hex.substr(0, 2), 16),
+                    g: parseInt(hex.substr(2, 2), 16),
+                    b: parseInt(hex.substr(4, 2), 16)
+                };
+            });
+            
+            const avgR = Math.round(rgbs.reduce((sum, rgb) => sum + rgb.r, 0) / rgbs.length);
+            const avgG = Math.round(rgbs.reduce((sum, rgb) => sum + rgb.g, 0) / rgbs.length);
+            const avgB = Math.round(rgbs.reduce((sum, rgb) => sum + rgb.b, 0) / rgbs.length);
+            
+            return '#' + avgR.toString(16).padStart(2, '0') + avgG.toString(16).padStart(2, '0') + avgB.toString(16).padStart(2, '0');
+        }
+
+        // 調合色クリア
+        function clearMixedColors() {
+            mixedColors = [];
+            updateMixedColorsDisplay();
+        }
+
+        // 色名取得
+        function getColorName(hexColor) {
+            const found = colorPalette.find(c => c.color.toLowerCase() === hexColor.toLowerCase());
+            return found ? found.name : hexColor;
+        }
+
+        // トグル機能
+        function toggleColorPicker() {
+            const panel = document.getElementById('colorPickerPanel');
+            const arrow = document.getElementById('colorPickerArrow');
+            if (panel.classList.contains('hidden')) {
+                panel.classList.remove('hidden');
+                arrow.textContent = '▲';
+            } else {
+                panel.classList.add('hidden');
+                arrow.textContent = '▼';
+            }
+        }
+
+        function toggleGradientPicker() {
+            const panel = document.getElementById('gradientPickerPanel');
+            const arrow = document.getElementById('gradientPickerArrow');
+            if (panel.classList.contains('hidden')) {
+                panel.classList.remove('hidden');
+                arrow.textContent = '▲';
+            } else {
+                panel.classList.add('hidden');
+                arrow.textContent = '▼';
+            }
+        }
+
+        function toggleMixPicker() {
+            const panel = document.getElementById('mixPickerPanel');
+            const button = document.getElementById('mixPickerButton');
+            if (panel.classList.contains('hidden')) {
+                panel.classList.remove('hidden');
+                button.textContent = '閉じる';
+            } else {
+                panel.classList.add('hidden');
+                button.textContent = '色を調合';
+            }
+        }
+
+        // レトロ開始
+        function startRetro() {
+            document.getElementById('retroStartButton').classList.add('hidden');
+            document.getElementById('retroForm').classList.remove('hidden');
+        }
+
+        // レトロキャンセル
+        function cancelRetro() {
+            document.getElementById('retroStartButton').classList.remove('hidden');
+            document.getElementById('retroForm').classList.add('hidden');
+            // フォームリセット
+            document.getElementById('colorInput').value = '';
+            document.getElementById('sunsetInput').value = '';
+            document.getElementById('lightInput').value = '';
+            
+            // 録音データをリセット
+            resetRecording();
+        }
+
+        // ==================== 音声録音機能の初期化 ====================
+        
+        // マイクの利用可能性をチェック
+        async function checkMicrophoneAvailability() {
+            try {
+                // navigator.mediaDevicesが存在するかチェック
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    console.log('MediaDevices API not supported');
+                    isMicrophoneAvailable = false;
+                    return;
+                }
+                
+                // Permission Policyをチェック（iframe内での制限）
+                if (window.self !== window.top) {
+                    // iframeの中にいる場合
+                    console.log('Running in iframe, checking permissions...');
+                }
+                
+                // マイクアクセスを試みる（実際にアクセスせず、可能性だけをチェック）
+                const permissions = await navigator.permissions.query({ name: 'microphone' });
+                
+                if (permissions.state === 'denied') {
+                    console.log('Microphone permission denied');
+                    isMicrophoneAvailable = false;
+                } else {
+                    console.log('Microphone might be available');
+                    isMicrophoneAvailable = true;
+                }
+            } catch (error) {
+                // Permissions APIが使えない、またはiframeで制限されている
+                console.log('Permission check failed:', error);
+                isMicrophoneAvailable = false;
+            }
+            
+            updateAudioInputUI();
+        }
+        
+        // 音声入力UIを環境に応じて更新
+        function updateAudioInputUI() {
+            const micOption = document.getElementById('micRecordingOption');
+            const hintText = document.getElementById('audioHintText');
+            
+            if (isMicrophoneAvailable) {
+                // マイク録音機能を表示
+                micOption.classList.remove('hidden');
+                hintText.innerHTML = '💡 マイクで直接録音するか、音声ファイル（mp3, m4a, wav など）をアップロードできます';
+                console.log('✅ マイク録音機能が利用可能です');
+            } else {
+                // ファイルアップロードのみ
+                micOption.classList.add('hidden');
+                hintText.innerHTML = '💡 音声ファイル（mp3, m4a, wav など）をアップロードできます<br><span class="text-gray-600">※ この環境ではマイク録音はサポートされていません</span>';
+                console.log('ℹ️ マイク録音は利用できません。ファイルアップロード方式を使用してください。');
+            }
+        }
+        
+        // ==================== マイク録音機能 ====================
+        
+        // サポートされている音声形式を取得
+        function getSupportedMimeType() {
+            const types = [
+                'audio/webm;codecs=opus',
+                'audio/webm',
+                'audio/ogg;codecs=opus',
+                'audio/mp4'
+            ];
+            
+            for (const type of types) {
+                if (MediaRecorder.isTypeSupported(type)) {
+                    return type;
+                }
+            }
+            return 'audio/webm';
+        }
+        
+        // 録音開始
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                const mimeType = getSupportedMimeType();
+                mediaRecorder = new MediaRecorder(stream, { mimeType: mimeType });
+                audioChunks = [];
+                recordingSeconds = 0;
+                
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        audioChunks.push(event.data);
+                    }
+                };
+                
+                mediaRecorder.onstop = async () => {
+                    const audioBlob = new Blob(audioChunks, { type: mimeType });
+                    recordedAudioBlob = audioBlob;
+                    recordedAudioURL = URL.createObjectURL(audioBlob);
+                    
+                    // 音声プレーヤーに設定
+                    const audioPlayer = document.getElementById('audioPlayer');
+                    audioPlayer.src = recordedAudioURL;
+                    
+                    // UIを更新
+                    document.getElementById('audioPlayback').classList.remove('hidden');
+                    document.getElementById('audioFileName').textContent = '録音済み';
+                    document.getElementById('recordedDuration').textContent = `(${formatTime(recordingSeconds)})`;
+                    
+                    // ストリームを停止
+                    stream.getTracks().forEach(track => track.stop());
+                };
+                
+                mediaRecorder.start(1000);
+                
+                // UI更新
+                document.getElementById('recordButton').disabled = true;
+                document.getElementById('recordButton').classList.add('bg-gray-400', 'cursor-not-allowed');
+                document.getElementById('recordButton').classList.remove('bg-red-500', 'hover:bg-red-600');
+                
+                document.getElementById('stopButton').disabled = false;
+                document.getElementById('stopButton').classList.remove('bg-gray-400', 'cursor-not-allowed');
+                document.getElementById('stopButton').classList.add('bg-gray-600', 'hover:bg-gray-700');
+                
+                document.getElementById('recordingTimer').classList.remove('hidden');
+                
+                // タイマー開始
+                recordingTimer = setInterval(() => {
+                    recordingSeconds++;
+                    document.getElementById('timerDisplay').textContent = formatTime(recordingSeconds);
+                    
+                    if (recordingSeconds >= MAX_RECORDING_SECONDS) {
+                        stopRecording();
+                    }
+                }, 1000);
+                
+            } catch (error) {
+                console.error('録音エラー:', error);
+                await customAlert('マイクへのアクセスが拒否されました。ブラウザの設定でマイクの使用を許可してください。');
+            }
+        }
+        
+        // 録音停止
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                
+                if (recordingTimer) {
+                    clearInterval(recordingTimer);
+                    recordingTimer = null;
+                }
+                
+                // UI更新
+                document.getElementById('recordButton').disabled = false;
+                document.getElementById('recordButton').classList.remove('bg-gray-400', 'cursor-not-allowed');
+                document.getElementById('recordButton').classList.add('bg-red-500', 'hover:bg-red-600');
+                
+                document.getElementById('stopButton').disabled = true;
+                document.getElementById('stopButton').classList.add('bg-gray-400', 'cursor-not-allowed');
+                document.getElementById('stopButton').classList.remove('bg-gray-600', 'hover:bg-gray-700');
+                
+                document.getElementById('recordingTimer').classList.add('hidden');
+            }
+        }
+        
+        // ==================== 音声ファイルアップロード機能 ====================
+        
+        // 音声ファイルのアップロード処理
+        async function handleAudioUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            console.log('音声ファイル選択:', file.name, file.type, file.size, 'bytes');
+            
+            // ファイルサイズチェック（10MB以下）
+            const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+            if (file.size > MAX_FILE_SIZE) {
+                await customAlert('ファイルサイズが大きすぎます。10MB以下のファイルを選択してください。');
+                event.target.value = ''; // リセット
+                return;
+            }
+            
+            try {
+                showLoading('音声ファイルを読み込んでいます...');
+                
+                // Blob URLを作成（再生用）
+                recordedAudioBlob = file;
+                recordedAudioURL = URL.createObjectURL(file);
+                
+                // 音声プレーヤーに設定
+                const audioPlayer = document.getElementById('audioPlayer');
+                audioPlayer.src = recordedAudioURL;
+                
+                // 音声の長さを取得
+                audioPlayer.onloadedmetadata = () => {
+                    recordingSeconds = Math.floor(audioPlayer.duration);
+                    console.log('音声の長さ:', recordingSeconds, '秒');
+                    
+                    // UIを更新
+                    document.getElementById('audioPlayback').classList.remove('hidden');
+                    document.getElementById('audioFileName').textContent = file.name;
+                    document.getElementById('recordedDuration').textContent = `(${formatTime(recordingSeconds)})`;
+                    
+                    hideLoading();
+                };
+                
+                audioPlayer.onerror = (e) => {
+                    console.error('音声ファイル読み込みエラー:', e);
+                    customAlert('音声ファイルの読み込みに失敗しました。');
+                    hideLoading();
+                };
+                
+                console.log('音声ファイルアップロード成功');
+                
+            } catch (error) {
+                console.error('ファイル読み込みエラー:', error);
+                await customAlert('音声ファイルの読み込みに失敗しました。');
+                hideLoading();
+            }
+        }
+        
+        // 音声再生
+        function playRecording() {
+            const audioPlayer = document.getElementById('audioPlayer');
+            const playButton = document.getElementById('playButton');
+            
+            if (audioPlayer.paused) {
+                audioPlayer.play().then(() => {
+                    playButton.innerHTML = '<span class="text-xl">⏸️</span><span>一時停止</span>';
+                }).catch(err => {
+                    console.error('再生失敗:', err);
+                    customAlert('音声の再生に失敗しました。');
+                });
+            } else {
+                audioPlayer.pause();
+                playButton.innerHTML = '<span class="text-xl">▶️</span><span>再生</span>';
+            }
+            
+            // 再生終了時の処理
+            audioPlayer.onended = () => {
+                playButton.innerHTML = '<span class="text-xl">▶️</span><span>再生</span>';
+            };
+        }
+        
+        // 音声削除
+        async function deleteRecording() {
+            if (await customConfirm('アップロードした音声を削除しますか？')) {
+                resetRecording();
+            }
+        }
+        
+        // 音声データをリセット
+        function resetRecording() {
+            // タイマーを停止
+            if (recordingTimer) {
+                clearInterval(recordingTimer);
+                recordingTimer = null;
+            }
+            
+            // MediaRecorderを停止
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+            
+            if (recordedAudioURL) {
+                URL.revokeObjectURL(recordedAudioURL);
+            }
+            
+            recordedAudioBlob = null;
+            recordedAudioURL = null;
+            audioChunks = [];
+            recordingSeconds = 0;
+            
+            document.getElementById('audioPlayback').classList.add('hidden');
+            document.getElementById('audioFileInput').value = '';
+            document.getElementById('timerDisplay').textContent = '00:00';
+            document.getElementById('recordingTimer').classList.add('hidden');
+            
+            // 録音ボタンをリセット
+            const recordButton = document.getElementById('recordButton');
+            if (recordButton) {
+                recordButton.disabled = false;
+                recordButton.classList.remove('bg-gray-400', 'cursor-not-allowed');
+                recordButton.classList.add('bg-red-500', 'hover:bg-red-600');
+            }
+            
+            const stopButton = document.getElementById('stopButton');
+            if (stopButton) {
+                stopButton.disabled = true;
+                stopButton.classList.add('bg-gray-400', 'cursor-not-allowed');
+                stopButton.classList.remove('bg-gray-600', 'hover:bg-gray-700');
+            }
+            
+            const audioPlayer = document.getElementById('audioPlayer');
+            audioPlayer.src = '';
+            audioPlayer.pause();
+            
+            const playButton = document.getElementById('playButton');
+            playButton.innerHTML = '<span class="text-xl">▶️</span><span>再生</span>';
+        }
+        
+        // 時間フォーマット（秒を mm:ss に変換）
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+        
+        // 音声をBase64に変換（保存用） - Blob/Fileの両方に対応
+        async function audioToBase64(blobOrFile) {
+            console.log('Base64変換開始 - サイズ:', blobOrFile.size, 'type:', blobOrFile.type);
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    console.log('Base64変換完了 - 長さ:', reader.result.length);
+                    resolve(reader.result);
+                };
+                reader.onerror = (error) => {
+                    console.error('Base64変換エラー:', error);
+                    reject(error);
+                };
+                reader.readAsDataURL(blobOrFile);
+            });
+        }
+
+        // レトロ保存
+        async function saveRetro() {
+            if (!currentUser) {
+                await customAlert('ユーザーを選択してください');
+                return;
+            }
+
+            const colorInput = document.getElementById('colorInput').value;
+            const sunsetInput = document.getElementById('sunsetInput').value;
+            const lightInput = document.getElementById('lightInput').value;
+
+            if (colorInput && sunsetInput && lightInput) {
+                const reflection = {
+                    date: new Date().toLocaleDateString('ja-JP'),
+                    timestamp: new Date().toISOString(),
+                    color: colorInput,
+                    sunset: sunsetInput,
+                    light: lightInput,
+                    selectedColor: selectedColor,
+                    gradientColors: [...gradientColors],
+                    gradientAngle: gradientAngle,
+                    mixedColors: [...mixedColors],
+                    finalMixedColor: mixColors(mixedColors),
+                    efficiency: efficiency,
+                    humanity: humanity,
+                    audioData: null,
+                    audioDuration: 0
+                };
+                
+                // 音声データがあれば追加
+                if (recordedAudioBlob) {
+                    console.log('音声データを保存します...');
+                    showLoading('音声を保存しています...');
+                    try {
+                        const audioBase64 = await audioToBase64(recordedAudioBlob);
+                        reflection.audioData = audioBase64;
+                        reflection.audioDuration = recordingSeconds;
+                        console.log('音声データ保存成功 - 長さ:', audioBase64.length);
+                    } catch (error) {
+                        console.error('音声データ保存エラー:', error);
+                        await customAlert('音声の保存に失敗しました。音声なしで保存します。');
+                    }
+                    hideLoading();
+                }
+
+                dailyReflections.unshift(reflection);
+                if (dailyReflections.length > 100) {
+                    dailyReflections = dailyReflections.slice(0, 100);
+                }
+
+                saveUserData();
+                displayReflections();
+                cancelRetro();
+                
+                // リセット
+                selectedColor = '#FFA500';
+                hue = 30;
+                saturation = 100;
+                lightness = 50;
+                gradientColors = ['#FF6B35', '#FFA07A'];
+                gradientAngle = 135;
+                mixedColors = [];
+                updateColorFromHSL();
+                updateGradientDisplay();
+                updateMixedColorsDisplay();
+            } else {
+                await customAlert('すべての項目を入力してください。');
+            }
+        }
+
+        // 振り返り表示
+        function displayReflections() {
+            if (dailyReflections.length > 0) {
+                document.getElementById('reflectionHistory').classList.remove('hidden');
+                const listContainer = document.getElementById('reflectionsList');
+                listContainer.innerHTML = '';
+
+                // 最新7件のみ表示
+                const displayData = dailyReflections.slice(0, 7);
+
+                displayData.forEach((reflection, index) => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-white/30 backdrop-blur rounded-lg p-4 relative';
+                    
+                    // 日付フォーマット（年/月/日）
+                    const formatDate = (dateValue) => {
+                        if (!dateValue) return '';
+                        const date = dateValue instanceof Date ? dateValue : new Date(dateValue);
+                        const year = date.getFullYear();
+                        const month = (date.getMonth() + 1);
+                        const day = date.getDate();
+                        return `${year}/${month}/${day}`;
+                    };
+                    
+                    let visualColors = '';
+                    if (reflection.selectedColor) {
+                        visualColors += `
+                            <div class="flex items-center gap-2">
+                                <div class="w-6 h-6 rounded-full border-2 border-white shadow" style="background-color: ${reflection.selectedColor};"></div>
+                                <span class="text-white/90 text-xs">心の色</span>
+                            </div>
+                        `;
+                    }
+                    if (reflection.gradientColors) {
+                        visualColors += `
+                            <div class="flex items-center gap-2">
+                                <div class="w-full h-6 rounded border-2 border-white shadow" 
+                                     style="background: linear-gradient(${reflection.gradientAngle}deg, ${reflection.gradientColors.join(', ')});"></div>
+                                <span class="text-white/90 text-xs whitespace-nowrap">仕事の夕焼け</span>
+                            </div>
+                        `;
+                    }
+                    if (reflection.finalMixedColor) {
+                        visualColors += `
+                            <div class="flex items-center gap-2">
+                                <div class="w-6 h-6 rounded-full border-2 border-white shadow" style="background-color: ${reflection.finalMixedColor};"></div>
+                                <span class="text-white/90 text-xs">調合された光</span>
+                            </div>
+                        `;
+                    }
+                    
+                    // 音声があれば再生ボタンを追加
+                    let audioButton = '';
+                    if (reflection.audioData) {
+                        const audioId = `audio_${dailyReflections.indexOf(reflection)}`;
+                        audioButton = `
+                            <div class="mt-2 pt-2 border-t border-white/30">
+                                <button onclick="playHistoryAudio(${dailyReflections.indexOf(reflection)})" 
+                                        class="w-full bg-green-500/80 hover:bg-green-600 text-white py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-all">
+                                    <span class="text-lg">🎤</span>
+                                    <span class="text-sm font-semibold">音声を再生 (${formatTime(reflection.audioDuration || 0)})</span>
+                                </button>
+                            </div>
+                        `;
+                    }
+
+                    card.innerHTML = `
+                        <button onclick="deleteReflection(${dailyReflections.indexOf(reflection)})" 
+                                class="absolute top-2 right-2 bg-red-500 text-white w-6 h-6 rounded-full text-xs hover:bg-red-600 transition-all">
+                            ×
+                        </button>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-white font-semibold">${formatDate(reflection.date)}</span>
+                            <span class="text-white/70 text-sm">🕐</span>
+                        </div>
+                        <div class="space-y-2 mb-3">
+                            ${visualColors}
+                        </div>
+                        <div class="space-y-2 text-sm border-t border-white/30 pt-2">
+                            <p class="text-white/90">
+                                <span class="font-semibold">色：</span>${reflection.color}
+                            </p>
+                            <p class="text-white/90 line-clamp-2">
+                                <span class="font-semibold">夕焼け：</span>${reflection.sunset}
+                            </p>
+                            <p class="text-white/90 line-clamp-1">
+                                <span class="font-semibold">光：</span>${reflection.light}
+                            </p>
+                            <div class="flex gap-2 mt-2">
+                                <span class="text-xs bg-blue-400/50 px-2 py-1 rounded text-white">
+                                    効率 ${reflection.efficiency}%
+                                </span>
+                                <span class="text-xs bg-orange-400/50 px-2 py-1 rounded text-white">
+                                    人間性 ${reflection.humanity}%
+                                </span>
+                            </div>
+                        </div>
+                        ${audioButton}
+                    `;
+                    
+                    listContainer.appendChild(card);
+                });
+            } else {
+                document.getElementById('reflectionHistory').classList.add('hidden');
+            }
+        }
+
+        async function deleteReflection(index) {
+            if (!currentUser) return;
+            if (await customConfirm('この振り返りを削除しますか？')) {
+                dailyReflections.splice(index, 1);
+                await saveUserData();
+                displayReflections();
+            }
+        }
+        
+        // 履歴の音声を再生
+        function playHistoryAudio(index) {
+            const reflection = dailyReflections[index];
+            
+            if (reflection && reflection.audioData) {
+                // 新しいオーディオ要素を作成して再生
+                const audio = new Audio(reflection.audioData);
+                
+                audio.onerror = (e) => {
+                    console.error('音声再生エラー:', e);
+                    customAlert('音声の再生に失敗しました。');
+                };
+                
+                audio.play().catch(err => {
+                    console.error('再生失敗:', err);
+                    customAlert('音声の再生に失敗しました。');
+                });
+                
+                // 再生終了時のクリーンアップ
+                audio.onended = () => {
+                    audio.remove();
+                };
+            } else {
+                customAlert('音声データが見つかりません。');
+            }
+        }
+    </script>
+</body>
+</html>
